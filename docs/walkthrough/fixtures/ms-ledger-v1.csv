@@ -1,0 +1,4 @@
+claim_id,file,line,section,kind,high_impact,text,cite_keys,read_scope,source_file,source_version,verdict,evidence_pointer,evidence_quote,notes
+C001,paper_v1.tex,2,results,numeric|strength,Y,"Retriever R reaches 41.2 exact match on W, outperforming the baseline.",,own-results,,,supported,results/main.json,"""em"": {""R"": 41.2",n
+C002,paper_v1.tex,3,results,strength,N,R is significantly faster than B across all settings.,,own-results,,,supported,results/main.json,latency_ms setting_A R 120 B 180,n
+C003,paper_v1.tex,4,results,numeric,Y,"R transfers to corpus V without retraining, reaching 38.0 exact match.",,own-results,,,supported,results/main.json,38.0 exact match corpus V,n

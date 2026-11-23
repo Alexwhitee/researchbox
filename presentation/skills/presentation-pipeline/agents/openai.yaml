@@ -1,0 +1,4 @@
+interface:
+  display_name: "Presentation Pipeline"
+  short_description: "Routes figure, slide and poster work for a paper, thesis or talk to the one skill that fits..."
+  default_prompt: "Use $presentation-pipeline on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

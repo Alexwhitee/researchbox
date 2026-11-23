@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paper Writer"
+  short_description: "Drafts publishable paper prose from the author's own materials, from a single paragraph to a full..."
+  default_prompt: "Use $paper-writer on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

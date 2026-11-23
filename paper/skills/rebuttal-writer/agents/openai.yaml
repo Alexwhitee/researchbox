@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rebuttal Writer"
+  short_description: "Drafts the actual author response from a concern ledger: conference rebuttals fitted to the venue's..."
+  default_prompt: "Use $rebuttal-writer on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

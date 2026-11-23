@@ -1,0 +1,4 @@
+interface:
+  display_name: "Safe Debug"
+  short_description: "Conservative diagnosis of deep learning research failures before any patching: given a traceback..."
+  default_prompt: "Use $safe-debug on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

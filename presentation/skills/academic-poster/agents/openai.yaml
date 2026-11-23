@@ -1,0 +1,4 @@
+interface:
+  display_name: "Academic Poster"
+  short_description: "Plans and builds an academic poster: one-sentence claim, section plan, text budget check..."
+  default_prompt: "Use $academic-poster on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

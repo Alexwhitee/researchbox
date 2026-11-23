@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ai Figure Pipeline"
+  short_description: "Plans, draws and audits AI-generated academic schematic figures (architecture, framework, pipeline..."
+  default_prompt: "Use $ai-figure-pipeline on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

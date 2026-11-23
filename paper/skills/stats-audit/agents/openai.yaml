@@ -1,0 +1,4 @@
+interface:
+  display_name: "Stats Audit"
+  short_description: "Audits statistical reporting in a manuscript: what n counts, replication, what error bars and..."
+  default_prompt: "Use $stats-audit on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

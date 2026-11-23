@@ -1,0 +1,4 @@
+interface:
+  display_name: "Research Explore"
+  short_description: "Explicitly authorized, candidate-only exploration on top of a durable current_research anchor..."
+  default_prompt: "Use $research-explore on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

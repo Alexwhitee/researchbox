@@ -1,0 +1,26 @@
+{
+  "experiment_id": "E0001",
+  "card_revision": 1,
+  "approved": false,
+  "status_note": "set approved to true only after the author approved this card",
+  "purpose": "What this experiment is the direct test of.",
+  "hypothesis": "A falsifiable expected relationship.",
+  "datasets": ["dataset_id"],
+  "split": "train/val/test definition",
+  "baselines": [],
+  "method_variant": {},
+  "metrics": ["primary_metric"],
+  "seed_protocol": {"seeds": [1, 2, 3]},
+  "evaluation_type": "real_gt",
+  "paper_evidence_eligible": true,
+  "expected_supporting_result": "Declared before the run.",
+  "falsifying_result": "Declared before the run.",
+  "estimated_budget": {"gpu_hours": 0},
+  "stop_condition": "When the run family stops.",
+  "completion_contract": {
+    "minimum_required_checks": ["primary_metric_and_declared_validity_checks"],
+    "acceptance_condition": "",
+    "rejection_condition": "",
+    "stop_when_decided": true
+  }
+}

@@ -1,0 +1,1 @@
+Kim and Park 2022. Caching correlates with a 12% drop in tail latency in our observational data, although we cannot rule out confounding by workload mix.

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tech Paper Template"
+  short_description: "Structures a technical paper's full logical skeleton using a thinking-template table (research..."
+  default_prompt: "Use $tech-paper-template on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

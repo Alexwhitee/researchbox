@@ -1,0 +1,48 @@
+{
+  "concerns": [
+    {
+      "id": "R1-M1",
+      "severity": "major",
+      "blocking": true,
+      "axis": "claim-moderation",
+      "claim_pointer": "FastNet is state-of-the-art on all benchmarks",
+      "evidence_pointer": "Abstract; Table 2",
+      "evidence_status": "located",
+      "evidence_quote": "outperforms every baseline by 10 points",
+      "concern": "Only one dataset is reported, so the 'all benchmarks' claim is unsupported.",
+      "resolution_test": "Report the other benchmarks or narrow the claim to the one tested dataset.",
+      "raised_by": [
+        "R1",
+        "R3"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "R2-M1",
+      "severity": "minor",
+      "blocking": true,
+      "axis": "statistical-rigor",
+      "claim_pointer": "Results are averaged over three seeds",
+      "evidence_pointer": "location not provided",
+      "evidence_status": "location_missing",
+      "concern": "No variance across seeds is shown.",
+      "resolution_test": "Add mean and standard deviation over seeds.",
+      "raised_by": [
+        "R2"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "R3-m1",
+      "severity": "minor",
+      "blocking": false,
+      "axis": "made-up-axis",
+      "claim_pointer": "x",
+      "evidence_pointer": "",
+      "evidence_status": "located",
+      "concern": "c",
+      "resolution_test": "r",
+      "status": "dropped"
+    }
+  ]
+}

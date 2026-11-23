@@ -1,0 +1,8 @@
+# All optional. The skill works without them except where noted; install in a virtual environment.
+pymupdf>=1.24        # required by scripts/pdf-overlap-checker.py (line-through-node, node-overlap checks)
+pdfplumber>=0.10     # used by the text-overlap checks in pdf-overlap-checker.py
+pathfinding>=1.0     # scripts/tikz-path-router.py only
+numpy>=1.24          # scripts/figure-diff.py only
+scikit-image>=0.21   # scripts/figure-diff.py only
+opencv-python>=4.8   # scripts/figure-diff.py only
+# System tools (not pip): a TeX engine (xelatex for Chinese text), pdftoppm (poppler), Graphviz (dot-to-tikz only).

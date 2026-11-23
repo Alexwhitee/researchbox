@@ -1,0 +1,10 @@
+# Required for online existence checks (public scholarly APIs).
+requests>=2.28.0
+# Optional: PDF input (PDF is the fallback; LaTeX source is preferred).
+PyMuPDF>=1.23.0
+# Optional: PDF excerpts for the review-alignment helper (either one is enough).
+# pdfplumber
+# Optional: more robust .bib parsing in the review-alignment helper.
+# bibtexparser
+# Development only (tests).
+pytest>=7.0

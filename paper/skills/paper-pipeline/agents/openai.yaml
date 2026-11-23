@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paper Pipeline"
+  short_description: "Routes an English academic paper project through its lifecycle, from idea to rebuttal, by detecting..."
+  default_prompt: "Use $paper-pipeline on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

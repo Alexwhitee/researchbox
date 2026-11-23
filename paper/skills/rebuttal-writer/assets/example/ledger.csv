@@ -1,0 +1,5 @@
+id,reviewer_ids,concern,type,priority,strategy,evidence_status,evidence_anchor,change_state,change_location,exp_id
+R1.W1,R1,"Baseline X is missing from the comparison",baseline_fairness,P0,add_experiment,new_done,runs/baseline_x.log,done,Sec. 5.2 and Table 3,EXP-001
+R1.W2,R1;R3,"Claim of generality is not supported beyond two datasets",scope_claim,P0,narrow_claim,existing_located,Table 2 and Sec. 5.4,planned,Abstract and Sec. 1,
+R2.Q1,R2,"How is the threshold chosen?",misunderstanding,P1,clarify,existing_located,Sec. 3.2 paragraph 2,planned,Sec. 3.2 rewording,
+R3.W3,R3,"Please report variance over seeds",evidence_gap,P1,defer,cannot_satisfy,,none,,

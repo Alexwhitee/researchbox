@@ -1,0 +1,23 @@
+[
+  {
+    "id": "C1",
+    "statement": "Retriever R reaches higher exact match than baseline B on benchmark W",
+    "primary": true,
+    "minimum_convincing_evidence": "3 seeds, same index and budget",
+    "anti_claim": "the gain comes only from a larger index"
+  },
+  {
+    "id": "C2",
+    "statement": "R answers faster than B in every deployment setting",
+    "primary": false,
+    "minimum_convincing_evidence": "latency in all three settings A, B, C",
+    "anti_claim": "caching differences between the systems"
+  },
+  {
+    "id": "C3",
+    "statement": "R transfers to a second corpus without retraining",
+    "primary": false,
+    "minimum_convincing_evidence": "exact match on corpus V with a frozen R",
+    "anti_claim": "V overlaps the training data"
+  }
+]

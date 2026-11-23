@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paper Deep Reader"
+  short_description: "Produces a source-traceable, figure-interleaved close-reading report for ONE academic paper in..."
+  default_prompt: "Use $paper-deep-reader on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

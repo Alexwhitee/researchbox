@@ -1,0 +1,36 @@
+# Same structure as experiment-cards.template.json, with comments. Reading YAML needs PyYAML.
+budget: {gpu_hours: 0}            # total GPU-hours you can spend; the validator checks the sum of cards
+claims:
+  - id: C1
+    statement: "<falsifiable claim>"
+    primary: true                 # at most two primary claims
+    minimum_convincing_evidence: "<what a strong reviewer would accept>"
+    anti_claim: "<what must be ruled out>"
+cards:
+  - id: E0001                     # E + four digits, unique
+    status: draft                 # draft | approved | running | completed | failed | audited
+    claim_id: C1
+    priority: P0                  # P0 backbone .. P3 optional
+    mode: full_evaluation         # full_evaluation | ablation | diagnostic | cheap_evaluation | debug
+    evidence_label: FORMAL_CLAIM_EVIDENCE   # cheap/debug/diagnostic must be PRELIMINARY_NON_PAPER
+    # unlock_condition: "result-to-claim verdict for C1 is supported or partial"   # ablation cards only
+    purpose: "<why this is the direct test>"
+    hypothesis: "<falsifiable expected relationship>"
+    changed_variables: ["<what differs>"]
+    controlled_variables: [dataset, split, training_budget, tuning_budget, evaluation_script]
+    datasets: ["<dataset>"]
+    baselines: ["<strongest baseline>"]
+    metrics: ["<decisive metric first>"]
+    seed_protocol: {seeds: [0, 1, 2]}       # or {n_seeds: 3} or {na_reason: "deterministic"}
+    possible_confounders: ["<e.g. baseline tuned less>"]
+    dependencies: []              # card ids that must be completed first
+    budget: {gpu_hours: 0}        # a number; 0 for CPU-only
+    expected_supporting_result: "<predeclared pattern or threshold>"
+    falsifying_result: "<predeclared weakening pattern>"
+    expected_information_gain: "<which uncertainty this resolves>"
+    stop_condition: "<when this experiment family stops>"
+    completion_contract:
+      minimum_required_checks: ["<validity check>"]
+      acceptance_condition: "<supporting result observed, checks passing>"
+      rejection_condition: "<falsifying result observed, confounders resolved>"
+    approval: {approved_by: null, approved_at: null}   # fill both before status becomes approved

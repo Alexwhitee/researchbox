@@ -1,0 +1,4 @@
+interface:
+  display_name: "Result Audit"
+  short_description: "Audits finished experiment results before any claim is written: checks ground-truth provenance..."
+  default_prompt: "Use $result-audit on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

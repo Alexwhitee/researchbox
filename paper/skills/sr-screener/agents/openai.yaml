@@ -1,0 +1,4 @@
+interface:
+  display_name: "Sr Screener"
+  short_description: "Screens bibliographic records against pre-specified eligibility criteria for systematic, scoping..."
+  default_prompt: "Use $sr-screener on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

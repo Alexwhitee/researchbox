@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paper Reproduction"
+  short_description: "README-first reproduction of deep learning paper repositories: scan the repo, pick the smallest..."
+  default_prompt: "Use $paper-reproduction on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

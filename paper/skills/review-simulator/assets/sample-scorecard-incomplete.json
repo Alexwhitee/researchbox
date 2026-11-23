@@ -1,0 +1,53 @@
+{
+  "paper_type": "model_method",
+  "dimensions": {
+    "significance": {
+      "status": "assessed",
+      "score": 4.0,
+      "evidence": [
+        "Sec 1 para 2"
+      ]
+    },
+    "novelty": {
+      "status": "assessed",
+      "score": 3.5,
+      "evidence": [
+        "Sec 2, Table 1"
+      ]
+    },
+    "soundness": {
+      "status": "unavailable_to_reviewer"
+    },
+    "evidence": {
+      "status": "assessed",
+      "score": 3.0,
+      "evidence": [
+        "Table 2",
+        "Table 3"
+      ]
+    },
+    "clarity": {
+      "status": "assessed",
+      "score": 4.5,
+      "evidence": [
+        "whole paper"
+      ]
+    },
+    "related_work": {
+      "status": "assessed",
+      "score": 3.5,
+      "evidence": [
+        "Sec 2"
+      ]
+    },
+    "reproducibility": {
+      "status": "unavailable_to_reviewer"
+    }
+  },
+  "gates": [],
+  "confidence": {
+    "material": 1,
+    "verification": 1,
+    "domain_match": 0
+  }
+}

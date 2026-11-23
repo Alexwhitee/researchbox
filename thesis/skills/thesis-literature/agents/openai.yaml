@@ -1,0 +1,4 @@
+interface:
+  display_name: "Thesis Literature"
+  short_description: "Literature workflow for a Chinese thesis: search a local ."
+  default_prompt: "Use $thesis-literature on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

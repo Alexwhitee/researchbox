@@ -1,0 +1,4 @@
+interface:
+  display_name: "Venue Compliance"
+  short_description: "Audits a manuscript against one venue's submission rules: builds a dated venue profile from the..."
+  default_prompt: "Use $venue-compliance on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

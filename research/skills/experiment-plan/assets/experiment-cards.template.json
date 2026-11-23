@@ -1,0 +1,43 @@
+{
+  "budget": {"gpu_hours": 0},
+  "claims": [
+    {
+      "id": "C1",
+      "statement": "<falsifiable claim>",
+      "primary": true,
+      "minimum_convincing_evidence": "<what a strong reviewer would accept>",
+      "anti_claim": "<what must be ruled out, e.g. the gain comes only from more parameters>"
+    }
+  ],
+  "cards": [
+    {
+      "id": "E0001",
+      "status": "draft",
+      "claim_id": "C1",
+      "priority": "P0",
+      "mode": "full_evaluation",
+      "evidence_label": "FORMAL_CLAIM_EVIDENCE",
+      "purpose": "<why this is the direct test of the claim>",
+      "hypothesis": "<falsifiable expected relationship>",
+      "changed_variables": ["<what differs between compared conditions>"],
+      "controlled_variables": ["dataset", "split", "training_budget", "tuning_budget", "evaluation_script"],
+      "datasets": ["<dataset>"],
+      "baselines": ["<strongest baseline>"],
+      "metrics": ["<decisive metric first>"],
+      "seed_protocol": {"seeds": [0, 1, 2]},
+      "possible_confounders": ["<e.g. baseline tuned less than the method>"],
+      "dependencies": [],
+      "budget": {"gpu_hours": 0},
+      "expected_supporting_result": "<predeclared pattern or threshold>",
+      "falsifying_result": "<predeclared weakening pattern>",
+      "expected_information_gain": "<which uncertainty this resolves>",
+      "stop_condition": "<when this experiment family stops>",
+      "completion_contract": {
+        "minimum_required_checks": ["<validity check>"],
+        "acceptance_condition": "<supporting result observed with checks passing>",
+        "rejection_condition": "<falsifying result observed with confounders resolved>"
+      },
+      "approval": {"approved_by": null, "approved_at": null}
+    }
+  ]
+}

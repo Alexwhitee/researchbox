@@ -1,0 +1,139 @@
+{
+  "plan": "EXAMPLE ONLY. Names such as MethodX and DatasetA are placeholders; replace every field with your own project's content.",
+  "budget": {"gpu_hours": 40},
+  "claims": [
+    {
+      "id": "C1",
+      "statement": "MethodX improves the primary metric over the strongest baseline on DatasetA.",
+      "primary": true,
+      "minimum_convincing_evidence": "Improvement larger than seed-to-seed spread on the main benchmark, against the strongest baseline run under the same budget.",
+      "anti_claim": "The gain comes only from extra parameters or a larger search space."
+    },
+    {
+      "id": "C2",
+      "statement": "The gain comes from component Z rather than from added capacity.",
+      "primary": false,
+      "minimum_convincing_evidence": "Removing Z or replacing it with a same-size neutral block removes most of the gain.",
+      "anti_claim": "Any extra block of the same size gives the same gain."
+    }
+  ],
+  "cards": [
+    {
+      "id": "E0001",
+      "status": "completed",
+      "claim_id": "C1",
+      "priority": "P0",
+      "mode": "debug",
+      "evidence_label": "PRELIMINARY_NON_PAPER",
+      "purpose": "Sanity stage: confirm the data pipeline and metric code on a tiny split before any real run.",
+      "hypothesis": "A tiny model can overfit 64 training samples, and the metric code reproduces a hand-computed value.",
+      "changed_variables": ["train_subset_size"],
+      "controlled_variables": ["metric_code", "seed", "model_config"],
+      "datasets": ["DatasetA-tiny"],
+      "baselines": [],
+      "metrics": ["training_loss", "primary_metric_hand_check"],
+      "seed_protocol": {"seeds": [0]},
+      "possible_confounders": ["label leakage in the tiny split"],
+      "dependencies": [],
+      "budget": {"gpu_hours": 0.5},
+      "expected_supporting_result": "Training loss falls to near zero and the metric equals the hand-computed value.",
+      "falsifying_result": "Loss does not fall, or the metric differs from the hand-computed value.",
+      "expected_information_gain": "Rules out data-loading and metric bugs before spending real compute.",
+      "stop_condition": "Stop after one run; a failure returns to debugging, not to a longer run.",
+      "completion_contract": {
+        "minimum_required_checks": ["loss_curve_inspected", "metric_hand_check"],
+        "acceptance_condition": "Both checks pass.",
+        "rejection_condition": "Either check fails after the pipeline code has been re-read."
+      },
+      "approval": {"approved_by": "author", "approved_at": "2026-01-01"}
+    },
+    {
+      "id": "E0002",
+      "status": "approved",
+      "claim_id": "C1",
+      "priority": "P0",
+      "mode": "full_evaluation",
+      "evidence_label": "FORMAL_CLAIM_EVIDENCE",
+      "purpose": "Main anchor result: does MethodX beat the strongest baseline on DatasetA?",
+      "hypothesis": "MethodX exceeds BaselineS on the primary metric by more than the seed spread.",
+      "changed_variables": ["method"],
+      "controlled_variables": ["dataset", "split", "training_budget", "evaluation_script", "tuning_budget"],
+      "datasets": ["DatasetA"],
+      "baselines": ["BaselineS", "BaselineT"],
+      "metrics": ["primary_metric", "secondary_metric"],
+      "seed_protocol": {"seeds": [0, 1, 2]},
+      "possible_confounders": ["baseline under-tuned", "different training budgets"],
+      "dependencies": ["E0001"],
+      "budget": {"gpu_hours": 18},
+      "expected_supporting_result": "Mean primary metric of MethodX exceeds BaselineS by more than one standard deviation across seeds.",
+      "falsifying_result": "No gain beyond seed spread with the baseline tuned to the same budget.",
+      "expected_information_gain": "Decides whether C1 is worth any further experiment.",
+      "stop_condition": "Stop after three seeds; add seeds only if the interval overlaps and an unresolved gap is named.",
+      "completion_contract": {
+        "minimum_required_checks": ["all_seeds_finished", "baseline_budget_parity", "raw_logs_saved"],
+        "acceptance_condition": "Gain beyond seed spread with all checks passing.",
+        "rejection_condition": "No gain beyond seed spread with confounders resolved."
+      },
+      "approval": {"approved_by": "author", "approved_at": "2026-01-02"}
+    },
+    {
+      "id": "E0003",
+      "status": "draft",
+      "claim_id": "C2",
+      "priority": "P0",
+      "mode": "ablation",
+      "evidence_label": "FORMAL_CLAIM_EVIDENCE",
+      "unlock_condition": "result-to-claim verdict for C1 is supported or partial",
+      "purpose": "Isolate component Z: remove it, and replace it with a same-size neutral block.",
+      "hypothesis": "Removing Z loses most of the gain; the neutral block does not recover it.",
+      "changed_variables": ["component_Z"],
+      "controlled_variables": ["dataset", "split", "seed", "training_budget", "all_other_config"],
+      "datasets": ["DatasetA"],
+      "baselines": ["MethodX-full"],
+      "metrics": ["primary_metric"],
+      "seed_protocol": {"seeds": [0, 1, 2]},
+      "possible_confounders": ["neutral block differs in parameter count"],
+      "dependencies": ["E0002"],
+      "budget": {"gpu_hours": 12},
+      "expected_supporting_result": "Both variants fall at least half-way back to BaselineS.",
+      "falsifying_result": "Either variant keeps most of the gain.",
+      "expected_information_gain": "Separates the contribution of Z from added capacity.",
+      "stop_condition": "Stop after the two variants and three seeds each.",
+      "completion_contract": {
+        "minimum_required_checks": ["parameter_count_matched", "all_seeds_finished"],
+        "acceptance_condition": "Both variants lose most of the gain.",
+        "rejection_condition": "Either variant keeps most of the gain with parameter counts matched."
+      },
+      "approval": {"approved_by": null, "approved_at": null}
+    },
+    {
+      "id": "E0004",
+      "status": "draft",
+      "claim_id": "C1",
+      "priority": "P2",
+      "mode": "full_evaluation",
+      "evidence_label": "FORMAL_CLAIM_EVIDENCE",
+      "purpose": "Appendix: sensitivity to the main hyperparameter.",
+      "hypothesis": "The gain is stable across a reasonable range of the hyperparameter.",
+      "changed_variables": ["hyperparameter_lambda"],
+      "controlled_variables": ["dataset", "split", "seed", "training_budget"],
+      "datasets": ["DatasetA"],
+      "baselines": [],
+      "metrics": ["primary_metric"],
+      "seed_protocol": {"n_seeds": 1},
+      "possible_confounders": [],
+      "dependencies": ["E0002"],
+      "budget": {"gpu_hours": 6},
+      "expected_supporting_result": "Primary metric stays above BaselineS for all tested values.",
+      "falsifying_result": "The gain disappears outside a narrow range.",
+      "expected_information_gain": "Answers the reviewer question about sensitivity.",
+      "stop_condition": "Stop after the three listed values.",
+      "completion_contract": {
+        "minimum_required_checks": ["three_values_run"],
+        "acceptance_condition": "Gain holds at all three values.",
+        "rejection_condition": "Gain disappears at one or more values."
+      },
+      "approval": {"approved_by": null, "approved_at": null}
+    }
+  ]
+}

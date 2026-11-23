@@ -1,0 +1,4 @@
+interface:
+  display_name: "Result To Claim"
+  short_description: "Decides what a finished set of experiments actually supports: for each intended claim it records..."
+  default_prompt: "Use $result-to-claim on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

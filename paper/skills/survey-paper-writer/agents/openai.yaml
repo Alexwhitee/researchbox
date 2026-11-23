@@ -1,0 +1,4 @@
+interface:
+  display_name: "Survey Paper Writer"
+  short_description: "Plans and writes a survey or review article as a paper: freezes scope and contribution, designs a..."
+  default_prompt: "Use $survey-paper-writer on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

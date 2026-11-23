@@ -1,0 +1,18 @@
+This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023) (preloaded format=pdflatex)
+entering extended mode
+(./main.tex
+LaTeX2e <2023-11-01>
+(./sections/intro.tex
+./sections/intro.tex:12: Undefined control sequence.
+l.12 admacro
+                 
+LaTeX Warning: Citation `smith2023' on page 1 undefined on input line 14.
+LaTeX Warning: Citation `jones2022' on page 2 undefined on input line 31.
+LaTeX Warning: Reference `fig:overview' on page 2 undefined on input line 40.
+LaTeX Warning: Label `sec:method' multiply defined.
+Overfull \hbox (23.4pt too wide) in paragraph at lines 55--58
+Overfull \hbox (3.1pt too wide) in paragraph at lines 70--72
+Underfull \hbox (badness 10000) in paragraph at lines 80--81
+! LaTeX Error: File `figs/arch.pdf' not found.
+l.90 \includegraphics{figs/arch}
+Output written on main.pdf (9 pages, 214532 bytes).

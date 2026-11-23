@@ -1,0 +1,3 @@
+claim_id,file,line,section,kind,high_impact,text,cite_keys,read_scope,source_file,source_version,verdict,evidence_pointer,evidence_quote,notes
+C001,paper_v2.tex,2,results,numeric|strength,Y,"Retriever R reaches 41.2 exact match on W, outperforming the baseline.",,own-results,,,supported,results/main.json,"""em"": {""R"": 41.2",n
+C002,paper_v2.tex,3,Results,strength,N,"R is faster than B in setting A, where it was measured.",,own-results,,,partial,results/main.json,latency_ms setting_A R 120 B 180,narrower than the original claim: only setting A was measured

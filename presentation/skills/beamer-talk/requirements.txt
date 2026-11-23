@@ -1,0 +1,9 @@
+python-docx>=1.1   # optional: extract figures from .docx (falls back to unzip)
+pymupdf>=1.24      # optional: extract figures from .pdf (or install poppler for pdfimages)
+# Required by build_deck.py / check_deck.py / render_preview.py
+Jinja2>=3.1
+Pillow>=10.0
+PyYAML>=6.0
+# Optional but needed for page previews and the PDF-based checks
+pymupdf
+# Tests: pytest. External tools: XeLaTeX + latexmk (Beamer), or typst (Touying backend).

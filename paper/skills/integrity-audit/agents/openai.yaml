@@ -1,0 +1,4 @@
+interface:
+  display_name: "Integrity Audit"
+  short_description: "Audits whether a paper's claims are actually supported: each cited claim against the cited source..."
+  default_prompt: "Use $integrity-audit on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

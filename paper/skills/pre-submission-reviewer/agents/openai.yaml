@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pre Submission Reviewer"
+  short_description: "Runs a pre-submission review of a technical paper across five dimensions: macro logic, writing..."
+  default_prompt: "Use $pre-submission-reviewer on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

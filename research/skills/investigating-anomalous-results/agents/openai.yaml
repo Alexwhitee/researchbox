@@ -1,0 +1,4 @@
+interface:
+  display_name: "Investigating Anomalous Results"
+  short_description: "Root-cause discipline for results that are surprising, impossible, too good, contradict a sanity..."
+  default_prompt: "Use $investigating-anomalous-results on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

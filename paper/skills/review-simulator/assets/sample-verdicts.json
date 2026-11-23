@@ -1,0 +1,14 @@
+{
+  "items": [
+    {"id": "R1-M1", "verdict": "FULLY_ADDRESSED", "evidence_pointer": "Sec 4, Table 2",
+     "evidence_quote": "We evaluate on three benchmarks"},
+    {"id": "R2-m1", "verdict": "PARTIALLY_ADDRESSED", "residual_class": "consider",
+     "evidence_pointer": "Sec 4"}
+  ],
+  "new_issues": [
+    {"id": "N1", "attribution": "previously_missed", "severity": "minor",
+     "evidence_pointer": "Sec 2", "nearest_item": "R2-m1",
+     "non_match_reason": "Different section and subject"}
+  ],
+  "escalations": []
+}

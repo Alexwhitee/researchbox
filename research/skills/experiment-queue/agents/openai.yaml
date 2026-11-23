@@ -1,0 +1,4 @@
+interface:
+  display_name: "Experiment Queue"
+  short_description: "Runs and monitors large experiment batches (10+ jobs, multi-seed or multi-config grids..."
+  default_prompt: "Use $experiment-queue on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

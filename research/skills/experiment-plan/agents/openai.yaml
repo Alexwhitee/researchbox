@@ -1,0 +1,4 @@
+interface:
+  display_name: "Experiment Plan"
+  short_description: "Turns a stable research idea or method into a claim-driven experiment plan: frozen claims and..."
+  default_prompt: "Use $experiment-plan on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

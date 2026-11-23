@@ -1,0 +1,23 @@
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.idea/
+.vscode/
+.worktrees/
+.claude/worktrees/
+*.swp
+*.swo
+
+# Python 运行期产物
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# 本地日志
+/*.log
+
+# 上游 Supervisor-Skills 的拷贝放在仓库外（见 docs/UPSTREAM.md），万一误放进来也不入库
+/Supervisor-Skills/

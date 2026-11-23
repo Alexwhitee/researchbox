@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paper Format Agent"
+  short_description: "Inspect, repair, and score Word thesis/paper formatting locally; text is guarded against changes."
+  default_prompt: "Use $paper-format-agent to check this .docx against the school format guide, repair formatting only, and report the score, the content-guard result, and any remaining risks. Do not upload the files anywhere."

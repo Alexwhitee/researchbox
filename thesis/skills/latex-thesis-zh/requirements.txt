@@ -1,0 +1,4 @@
+# Optional: PyYAML (tone thresholds override), PyMuPDF (reading review-report PDFs in rebuttal-intake).
+# Core scripts run on the standard library and fall back with a clear message when these are missing.
+PyYAML>=6.0
+pymupdf

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Latex Toolkit"
+  short_description: "Handles the LaTeX side of a paper project: inspects the template and bibliography setup, compiles..."
+  default_prompt: "Use $latex-toolkit on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

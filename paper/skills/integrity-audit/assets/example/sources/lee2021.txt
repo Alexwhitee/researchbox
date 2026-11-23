@@ -1,0 +1,1 @@
+Lee et al. 2021. We study routing under long-tail workloads and report that sharded queues reduce p99 delay by 12 percent in a production trace. We do not evaluate learned routers.

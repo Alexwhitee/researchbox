@@ -1,0 +1,15 @@
+\documentclass[aspectratio=169]{beamer}
+\begin{document}
+\begin{frame}
+  \frametitle{结果}
+  \vskip0.3cm
+  准确率达到 87.5\%，基线为 81.2\%，训练样本 1200 个，共 30 轮。
+  \includegraphics[width=0.6\textwidth]{missing_fig}
+\end{frame}
+\begin{frame}
+  \frametitle{错误页}
+  准确率提升 12.5\%，样本 1500 个，图 3 与第 2 章，P7，99.9。
+  \[ L = \sum_{i=1}^{N} (y_i - \hat{y}_i)^2 + \lambda \|w\|^2 \]
+  \[ L = \sum_{i=1}^{N} |y_i - \hat{y}_i| \]
+\end{frame}
+\end{document}

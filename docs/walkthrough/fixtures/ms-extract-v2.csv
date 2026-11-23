@@ -1,0 +1,2 @@
+claim_id,file,line,section,kind,high_impact,text,cite_keys,read_scope,source_file,source_version,verdict,evidence_pointer,evidence_quote,notes
+C001,paper_v2.tex,2,results,numeric|strength,Y,"Retriever R reaches 41.2 exact match on W, outperforming the baseline.",,,,,,,,

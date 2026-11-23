@@ -1,0 +1,5 @@
+Pillow>=9.0
+numpy>=1.21
+python-pptx>=0.6.21
+# optional, only for scripts/extract_pdf_figures.py
+PyMuPDF>=1.23

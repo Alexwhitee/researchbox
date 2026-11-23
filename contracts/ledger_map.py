@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Cross-chain claim bookkeeping (standard library only).
+
+  ledger_map.py claims CONTRACT.md [-o claims.json]
+      read the Claims table of a PAPER_CONTRACT and emit the `claims` array that
+      experiment-plan's experiment_cards.json expects
+  ledger_map.py gate CONTRACT.md CLAIM_LEDGER.csv
+      for every contract claim, what may be written about it right now:
+      open | restricted | blocked | untested
+  ledger_map.py check-links MS_LEDGER.csv LINKS.csv CLAIM_LEDGER.csv
+      the manuscript claim ledger (integrity-audit), the link table and the claim
+      ledger (result-to-claim) agree, and no manuscript verdict exceeds its ceiling
+
+This checks bookkeeping, not science. It cannot tell whether a sentence overstates its
+evidence or whether the evidence supports the claim; those stay with integrity-audit
+and result-to-claim. Contract: contracts/CLAIM_LEDGER.md
+
+Exit codes: 0 clean, 1 findings, 2 usage or file error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import re
+import sys
+from pathlib import Path
+
+CLAIM_COLS = ["id", "statement", "primary", "minimum_convincing_evidence", "anti_claim", "where"]
+CLAIM_ID = re.compile(r"^C[1-9]\d*$")
+MS_ID = re.compile(r"^C\d{3,}$")
+
+# ceiling on a manuscript verdict, by the claim ledger verdict
+CEILING = {"yes": 3, "partial": 2, "no": 0, "review_unavailable": 0, "": 0}
+# manuscript verdicts on one ordered scale; the three below `partial` all mean "not supported"
+RANK = {"supported": 3, "partial": 2, "unsupported": 0, "cannot-check": 0}
+NEUTRAL = {"not-a-claim", ""}
+
+
+class DataError(Exception):
+    pass
+
+
+def read_csv(path: str, required: list[str]) -> list[dict]:
+    p = Path(path)
+    if not p.is_file():
+        raise DataError(f"no such file: {path}")
+    with p.open(encoding="utf-8", newline="") as fh:
+        reader = csv.DictReader(fh)
+        missing = [c for c in required if c not in (reader.fieldnames or [])]
+        if missing:
+            raise DataError(f"{path}: missing columns {', '.join(missing)}")
+        return list(reader)
+
+
+def split_row(line: str) -> list[str]:
+    inner = line.strip()
+    if inner.startswith("|"):
+        inner = inner[1:]
+    if inner.endswith("|"):
+        inner = inner[:-1]
+    return [c.strip() for c in inner.split("|")]
+
+
+def parse_contract(path: str) -> list[dict]:
+    """Rows of the table whose header is exactly CLAIM_COLS."""
+    p = Path(path)
+    if not p.is_file():
+        raise DataError(f"no such file: {path}")
+    lines = p.read_text(encoding="utf-8").splitlines()
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("|") and split_row(line) == CLAIM_COLS:
+            rows = []
+            for row in lines[i + 2:]:  # skip the |---| separator
+                if not row.lstrip().startswith("|"):
+                    break
+                cells = split_row(row)
+                if len(cells) != len(CLAIM_COLS):
+                    raise DataError(f"{path}: claims row has {len(cells)} cells, expected {len(CLAIM_COLS)}: {row.strip()}")
+                rows.append(dict(zip(CLAIM_COLS, cells)))
+            return rows
+    raise DataError(f"{path}: no claims table with header | {' | '.join(CLAIM_COLS)} |")
+
+
+def is_placeholder(s: str) -> bool:
+    s = s.strip()
+    return not s or (s.startswith("<") and s.endswith(">"))
+
+
+def validate_claims(rows: list[dict]) -> tuple[list[str], list[str]]:
+    errors, warns, seen = [], [], set()
+    for r in rows:
+        cid = r["id"]
+        if not CLAIM_ID.match(cid):
+            errors.append(f"{cid or '(empty id)'}: id must look like C1, C2 (no zero padding)")
+        if cid in seen:
+            errors.append(f"{cid}: duplicate claim id")
+        seen.add(cid)
+        if is_placeholder(r["statement"]):
+            errors.append(f"{cid}: statement is empty or still a template placeholder")
+        if is_placeholder(r["minimum_convincing_evidence"]):
+            errors.append(f"{cid}: minimum_convincing_evidence is required")
+        if r["primary"].strip().lower() not in ("true", "false"):
+            errors.append(f"{cid}: primary must be true or false")
+        if is_placeholder(r["anti_claim"]):
+            warns.append(f"{cid}: no anti_claim; name the alternative explanation to rule out")
+    if not rows:
+        errors.append("claims table has no rows")
+    primaries = [r["id"] for r in rows if r["primary"].strip().lower() == "true"]
+    if len(primaries) > 2:
+        warns.append(f"{len(primaries)} primary claims; prefer at most two")
+    return errors, warns
+
+
+def cmd_claims(args) -> int:
+    rows = parse_contract(args.contract)
+    errors, warns = validate_claims(rows)
+    for w in warns:
+        print(f"  warning: {w}", file=sys.stderr)
+    for e in errors:
+        print(f"  ERROR: {e}", file=sys.stderr)
+    if errors:
+        print(f"claims: {len(errors)} error(s)", file=sys.stderr)
+        return 1
+    out = [
+        {
+            "id": r["id"],
+            "statement": r["statement"],
+            "primary": r["primary"].strip().lower() == "true",
+            "minimum_convincing_evidence": r["minimum_convincing_evidence"],
+            "anti_claim": "" if is_placeholder(r["anti_claim"]) else r["anti_claim"],
+        }
+        for r in rows
+    ]
+    text = json.dumps(out, ensure_ascii=False, indent=2) + "\n"
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8")
+    else:
+        sys.stdout.write(text)
+    print(f"claims: {len(out)} claim(s) ok", file=sys.stderr)
+    return 0
+
+
+def status_of(row: dict | None) -> tuple[str, str]:
+    """(gate status, reason) for a claim ledger row."""
+    if row is None:
+        return "untested", "no row in the claim ledger"
+    verdict = (row.get("verdict") or "").strip()
+    integrity = (row.get("integrity_status") or "").strip().lower()
+    if integrity == "fail":
+        return "blocked", "integrity_status is fail"
+    key = verdict.lower()
+    if key == "yes":
+        return "open", ""
+    if key == "partial":
+        return "restricted", "write only what the ledger's revision column allows"
+    if key == "no":
+        return "blocked", "verdict is no"
+    if key == "review_unavailable":
+        return "blocked", "REVIEW_UNAVAILABLE"
+    return "blocked", "verdict is empty"
+
+
+def cmd_gate(args) -> int:
+    contract = parse_contract(args.contract)
+    ledger = {r["claim_id"].strip(): r for r in read_csv(args.ledger, ["claim_id", "verdict", "integrity_status", "revision"])}
+    contract_ids = [r["id"] for r in contract]
+    worst = 0
+    print(f"{'claim':<6}{'status':<12}note")
+    for cid in contract_ids:
+        row = ledger.get(cid)
+        status, why = status_of(row)
+        note = why
+        if status == "restricted":
+            rev = (row.get("revision") or "").strip()
+            note = f"allowed wording: {rev}" if rev else "partial but no revision text in the ledger: write nothing until it has one"
+        print(f"{cid:<6}{status:<12}{note}")
+        if status in ("blocked", "untested"):
+            worst = 1
+    orphan = sorted(set(ledger) - set(contract_ids))
+    for cid in orphan:
+        print(f"  warning: ledger row {cid} is not a claim in the contract")
+    print("gate: " + ("some claims may not enter the results text" if worst else "every contract claim may be written, within its status"))
+    return worst
+
+
+def cmd_check_links(args) -> int:
+    ms = {r["claim_id"].strip(): r for r in read_csv(args.ms_ledger, ["claim_id", "verdict", "high_impact", "text"])}
+    links = read_csv(args.links, ["ms_claim_id", "claim_ref"])
+    ledger = {r["claim_id"].strip(): r for r in read_csv(args.ledger, ["claim_id", "verdict", "integrity_status"])}
+    errors, warns = [], []
+
+    linked: dict[str, str] = {}
+    for r in links:
+        mid, ref = r["ms_claim_id"].strip(), r["claim_ref"].strip()
+        if not MS_ID.match(mid):
+            errors.append(f"link {mid!r}: ms_claim_id should look like C003 (integrity-audit numbering)")
+        if not CLAIM_ID.match(ref):
+            errors.append(f"link {mid} -> {ref!r}: claim_ref should look like C1")
+        if mid in linked:
+            errors.append(f"link {mid}: appears more than once")
+        linked[mid] = ref
+        if mid not in ms:
+            errors.append(f"link {mid} -> {ref}: no such row in the manuscript ledger")
+        if ref not in ledger:
+            errors.append(f"link {mid} -> {ref}: no such row in the claim ledger")
+
+    for mid, row in ms.items():
+        verdict = (row["verdict"] or "").strip().lower()
+        if mid not in linked:
+            if row["high_impact"].strip() == "Y" and verdict not in NEUTRAL | {"cannot-check", "unsupported"}:
+                warns.append(f"{mid}: high-impact sentence with verdict {verdict!r} has no link to a research claim")
+            continue
+        if verdict in NEUTRAL:
+            continue
+        if verdict not in RANK:
+            errors.append(f"{mid}: unknown manuscript verdict {verdict!r}")
+            continue
+        status, _ = status_of(ledger.get(linked[mid]))
+        crow = ledger.get(linked[mid])
+        ceiling = 0 if crow is None else CEILING.get((crow["verdict"] or "").strip().lower(), 0)
+        if status == "blocked":
+            ceiling = 0
+        if RANK[verdict] > ceiling:
+            names = {3: "supported", 2: "partial", 0: "unsupported or cannot-check"}
+            errors.append(
+                f"{mid}: manuscript verdict {verdict!r} exceeds the ceiling for {linked[mid]} "
+                f"(claim ledger verdict {(crow or {}).get('verdict') or 'missing'!r}, allows at most {names[ceiling]})"
+            )
+
+    print(f"links: {len(linked)} | manuscript rows: {len(ms)} | claim ledger rows: {len(ledger)}")
+    for w in warns:
+        print(f"  warning: {w}")
+    for e in errors:
+        print(f"  ERROR: {e}")
+    if errors:
+        print(f"check-links: {len(errors)} error(s)")
+        return 1
+    print("check-links: ok")
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("claims")
+    c.add_argument("contract")
+    c.add_argument("-o", "--out")
+    g = sub.add_parser("gate")
+    g.add_argument("contract")
+    g.add_argument("ledger")
+    k = sub.add_parser("check-links")
+    k.add_argument("ms_ledger")
+    k.add_argument("links")
+    k.add_argument("ledger")
+    args = ap.parse_args(argv)
+    try:
+        return {"claims": cmd_claims, "gate": cmd_gate, "check-links": cmd_check_links}[args.cmd](args)
+    except DataError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

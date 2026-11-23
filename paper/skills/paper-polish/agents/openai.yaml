@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paper Polish"
+  short_description: "Polishes existing academic prose while preserving the author's meaning: grammar and flow repair..."
+  default_prompt: "Use $paper-polish on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

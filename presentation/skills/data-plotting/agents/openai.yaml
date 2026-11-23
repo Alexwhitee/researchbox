@@ -1,0 +1,4 @@
+interface:
+  display_name: "Data Plotting"
+  short_description: "Data-visualization consultant for papers, theses and talks: profiles the data first, picks the..."
+  default_prompt: "Use $data-plotting on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

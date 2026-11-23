@@ -1,0 +1,108 @@
+---
+name: experiment-plan
+description: >-
+  Turns a stable research idea or method into a claim-driven experiment plan: frozen claims and
+  anti-claims, experiment cards that predeclare hypothesis, baselines, metrics, seeds, budget and
+  acceptance, rejection and stop conditions, a P0-first run order, and an ablation plan that unlocks
+  only after the main result supports the claim. Use when the user asks for an experiment plan,
+  ablation matrix, baseline and evaluation protocol, run order or compute budget. 触发于：实验方案、
+  实验设计、消融实验规划、基线对比、实验矩阵、算力预算、实验卡片、先跑哪些实验。
+metadata:
+  stage: plan
+---
+
+# Experiment Plan
+
+## Overview
+
+Decide **what to run, in what order, and what result would settle each question** before anything
+is run. The unit of the plan is the **experiment card**: one falsifiable hypothesis tied to one
+claim, with its baselines, metrics, seeds, budget, and the conditions that end it, all written
+down before the result exists. The plan is a claim, evidence, run-order roadmap, not a benchmark
+wish list. It plans evidence; it never claims evidence.
+
+Four things the plan must be able to defend: the method solves the anchored problem; the dominant
+contribution is real and isolated; the method is no more complex than needed; any frontier-model
+component (LLM, VLM, diffusion, RL) is genuinely useful and not decorative.
+
+## When to use
+
+- A method or idea is stable enough that the question is now which experiments to run.
+- The user wants an ablation matrix, a baseline and dataset list, an evaluation protocol, a compute
+  budget, or a run order.
+- Main results passed `result-to-claim` and ablations are now needed (ablation mode).
+- Results came back and the plan must be revised (revision mode).
+
+## When NOT to use
+
+- The idea itself is not settled, or the user asks whether it is worth doing: `research-idea`, or
+  `research-idea` from the paper project.
+- The user wants to launch or implement runs: `experiment-run`; many seeds or configs on a server:
+  `experiment-queue`; reproducing an existing repository: `paper-reproduction`.
+- The user wants to judge finished results: `result-audit` (integrity) or `result-to-claim`
+  (what the results support); evidence gaps for a target venue: `venue-evidence-audit`.
+- The user wants statistical reporting reviewed: `stats-audit` (paper project).
+
+## Core procedure
+
+0. **Load context.** Read what exists: proposal or method notes, earlier results, constraints
+   (data, compute, deadline). Derive the rest from the user's message. Ask only for what would
+   change the plan: the claim, the compute available, the deadline.
+1. **Freeze the claims.** At most two primary claims, each falsifiable. For each write the
+   *anti-claim* to rule out (for example "the gain comes only from more parameters") and the
+   *minimum convincing evidence* a strong reviewer would accept. See: references/claims-and-storyline.md
+   If the author keeps a paper contract with a Claims table (columns `id`, `statement`, `primary`,
+   `minimum_convincing_evidence`, `anti_claim`, `where`), start from its rows and keep the ids `C1`, `C2`:
+   `result-to-claim` and the manuscript checks key on them, so never renumber.
+2. **Build the storyline.** Choose a compact set of experiment blocks (main result, novelty
+   isolation, simplicity check, frontier-necessity check, failure analysis), and place each in
+   main paper, appendix, or cut. One strong baseline family beats many weak ones.
+3. **Write the cards.** One card per experiment, using `assets/experiment-cards.template.json`.
+   Every card fixes, before running: hypothesis, changed and controlled variables, datasets,
+   baselines, metrics, seed protocol, budget, expected supporting result, falsifying result,
+   confounders, dependencies, and the completion contract (acceptance, rejection, stop).
+   See: references/experiment-cards.md
+4. **Prioritize and order.** Mark cards P0 to P3, place a P0 gate, build milestones (sanity,
+   baseline, main, decision, polish) with a stop/go gate each, and total the compute against the
+   budget. See: references/priorities-and-run-order.md
+5. **Validate.** Run `python scripts/validate_cards.py <cards file>`; fix every error. It rejects
+   an approved card with no stop condition, a cheap result labelled as paper evidence, an ablation
+   with no unlock condition, dependency cycles, and a budget overrun.
+6. **Hand off for approval.** Present the plan briefly (below). The author approves cards; only
+   approved cards go to `experiment-run` or `experiment-queue`.
+
+## Modes
+
+- **Ablation mode.** Runs only when the main result supports the claim (verdict supported or
+  partial from `result-to-claim`). Single-variable isolation, reviewer-perspective design, matrix
+  choice, feasibility cut. See: references/ablation-mode.md
+- **Revision mode.** After results: a card is stopped once its question is decided. Extra runs
+  need a named unresolved evidence gap, the information they would add, and their cost; "more
+  completeness" is not a reason. If a primary claim is contradicted after fair tests, stop and tell
+  the author instead of rewriting the story. See: references/priorities-and-run-order.md
+
+## Output
+
+Write to `experiment-plan/` in the project (or the project's own convention):
+`EXPERIMENT_PLAN.md` (claim map, storyline, blocks, milestones, budget, risks),
+`experiment_cards.json` (the cards, validated) and `EXPERIMENT_TRACKER.md` (one row per run).
+Templates and field lists are in `references/plan-documents.md`. Then tell the user:
+
+```
+Experiment plan ready.
+Must-run (P0): ...        Highest-risk assumption: ...
+First three runs: 1. ... 2. ... 3. ...
+Budget: P0 = X GPU-hours of Y.   Validator: ok / N errors
+Files: experiment-plan/EXPERIMENT_PLAN.md, experiment_cards.json, EXPERIMENT_TRACKER.md
+```
+
+## Boundaries
+
+- Every experiment defends a claim; if it would not change a reviewer's belief, cut it.
+- Do not invent budgets, data or compute the author does not have; reuse stated constraints.
+- Do not fabricate results or expected numbers presented as findings; "expected" fields are
+  predictions made in advance, labelled as such.
+- Cheap or debug runs are preliminary and never become formal claim evidence.
+- Nothing is run by this skill. Approval of a card is the author's decision, recorded with a name
+  and date.
+- The cards file is JSON (stdlib). YAML works if PyYAML is installed (`requirements.txt`).

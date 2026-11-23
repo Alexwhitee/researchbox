@@ -1,0 +1,24 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="broken" id="b">
+    <mxGraphModel dx="800" dy="600" grid="1" gridSize="10" page="1" pageWidth="800" pageHeight="600">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="a" value="A very long label that cannot fit in this box" style="rounded=1;fontSize=9;" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="80" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="a" value="duplicate id" style="rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="60" y="50" width="120" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="b" value="B" style="rounded=1;" vertex="1" parent="1">
+          <mxGeometry x="300" y="53" width="100" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="e1" edge="1" parent="1" source="a" target="ghost"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <mxCell id="bgpanel" value="" style="rounded=1;fillColor=#E3F2FD;" vertex="1" parent="1">
+          <mxGeometry x="20" y="150" width="700" height="300" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

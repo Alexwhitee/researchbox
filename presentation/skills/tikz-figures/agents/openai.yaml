@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tikz Figures"
+  short_description: "Writes, edits and verifies TikZ/LaTeX figures for papers, theses and slides: reuses a bundled..."
+  default_prompt: "Use $tikz-figures on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

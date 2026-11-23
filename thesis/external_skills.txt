@@ -1,0 +1,28 @@
+# Skills of sibling projects that thesis skills route to by name.
+# Keep this to the names the thesis skills actually reference; scripts/lint_all.py checks that each name exists.
+# research: experiment evidence chain, literature, citation checking
+citation-checker
+experiment-pipeline
+literature-review-zh
+literature-search
+research-idea
+result-to-claim
+# presentation: figures, slides, posters
+academic-poster
+beamer-talk
+defense-pptx
+presentation-pipeline
+# paper: language-agnostic tools, plus the English-paper skills named in exclusions; the thesis chain never routes its own flow through paper-pipeline
+deep-research
+drawio-figures
+figure-designer
+integrity-audit
+latex-toolkit
+paper-pipeline
+paper-polish
+review-simulator
+paper-writer
+sr-screener
+stats-audit
+# router: top-level entry that picks the chain
+research-router

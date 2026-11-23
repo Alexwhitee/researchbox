@@ -1,0 +1,4 @@
+interface:
+  display_name: "Defense Pptx"
+  short_description: "Builds, polishes and quality-checks editable PowerPoint (."
+  default_prompt: "Use $defense-pptx on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

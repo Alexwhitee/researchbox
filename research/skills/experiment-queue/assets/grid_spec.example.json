@@ -1,0 +1,29 @@
+{
+  "project": "teacher_student_grid",
+  "cwd": "/home/user/project",
+  "conda": "my_env",
+  "gpus": [0, 1, 2, 3],
+  "max_parallel": 4,
+  "oom_retry": {"delay": 120, "max_attempts": 3},
+  "phases": [
+    {
+      "name": "train_teachers",
+      "grid": {"N": [384, 512]},
+      "template": {
+        "id": "teacher_N${N}",
+        "cmd": "python run_train.py --n_hidden ${N} --seed 42",
+        "expected_output": "checkpoints/teacher_N${N}.pt"
+      }
+    },
+    {
+      "name": "distill_students",
+      "depends_on": ["train_teachers"],
+      "grid": {"N": [384, 512], "seed": [42, 200, 201]},
+      "template": {
+        "id": "s${seed}_N${N}",
+        "cmd": "python run_distill.py --n_hidden ${N} --seed ${seed}",
+        "expected_output": "results/distill_N${N}_seed${seed}.json"
+      }
+    }
+  ]
+}

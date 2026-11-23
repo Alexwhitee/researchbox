@@ -1,0 +1,71 @@
+# {{ metadata.display_title }}
+
+{{ executive_summary }}
+
+## 检索概况
+
+| 项目 | 值 |
+|---|---|
+| 档位 | {{ metadata.tier }} |
+| 评估论文数 | {{ metadata.papers_evaluated }} |
+| 池内论文数 | {{ metadata.papers_in_kg }} |
+| 高度相关 (RCS >= 7) | {{ metadata.highly_relevant_count }} |
+| 较相关 (RCS 5-6) | {{ metadata.closely_related_count }} |
+{% if metadata.coverage_estimate is not none -%}
+| 覆盖率估计 | {{ (metadata.coverage_estimate * 100) | round | int }}%{% if metadata.coverage_ci and metadata.coverage_ci[0] is not none and metadata.coverage_ci[1] is not none %}（95% CI {{ (metadata.coverage_ci[0] * 100) | round | int }}%-{{ (metadata.coverage_ci[1] * 100) | round | int }}%）{% endif %} |
+{% else -%}
+| 覆盖率估计 | n/a |
+{% endif -%}
+{% if metadata.coverage_method == "sample_coverage" -%}
+| 估计方法 | sample coverage：由本次各独立检索重复命中同一批高相关论文的频率估计 |
+{% elif metadata.coverage_method == "prior" -%}
+| 估计方法 | prior：没有可测量的重复命中，使用先验并封顶 50%，不是测量值 |
+{% endif -%}
+{% if metadata.stop_reason -%}
+| 停止原因 | {{ metadata.stop_reason }} |
+{% endif %}
+
+覆盖率是启发式的召回估计，不是 PRISMA 意义上的验证值；结果是候选文献池，入选前需要逐条核对。
+
+{% if chart_data and chart_data.theme_treemap and chart_data.theme_treemap.themes %}
+## 主题分布
+
+{% for t in chart_data.theme_treemap.themes -%}
+- {{ t.name }}（{{ t.value }}）
+{% endfor %}
+{% endif %}
+## 文献列表
+
+共 {{ paper_list | length }} 篇，按相关度（RCS）和被引次数排序。
+
+{% for p in paper_list %}
+### {{ loop.index }}. {{ p.title }}
+
+- **作者：** {{ p.authors_full | short_authors if p.authors_full else p.authors_short }}（{{ p.year or "n.d." }}）
+- **来源：** {{ p.venue or "未知" }}{% if p.doi %} · DOI: [{{ p.doi }}]({{ p.doi_url }}){% endif %}
+- **相关度 RCS：** {{ p.rcs if p.rcs is not none else "未评" }}{% if p.rcs_reasoning %} — {{ p.rcs_reasoning }}{% endif %}
+- **被引：** {{ p.citation_count }}{% if p.influential_citation_count is not none %}（高影响力引用 {{ p.influential_citation_count }}）{% endif %}
+{% if p.sources %}- **数据源：** {{ p.sources | join(", ") }}
+{% endif -%}
+{% if p.discovery_path %}- **检索路径：** {{ p.discovery_path }}
+{% endif -%}
+{% set jr = p.journal_rank %}
+{%- if jr and (jr.cas or jr.jcr or jr.sjr) %}- **期刊分区：** {% set parts = [] %}{% if jr.cas %}{% set _ = parts.append("中科院 " ~ jr.cas.tier ~ "区" ~ (" Top" if jr.cas.top else "")) %}{% endif %}{% if jr.jcr %}{% set _ = parts.append("JCR " ~ jr.jcr.quartile ~ ((" · IF " ~ jr.jcr.impact_factor) if jr.jcr.impact_factor is not none else "")) %}{% endif %}{% if jr.sjr %}{% set _ = parts.append("SJR " ~ jr.sjr.best_quartile) %}{% endif %}{{ parts | join(" / ") }}
+{% endif -%}
+{%- if jr and jr.openalex %}- **期刊影响力 (OpenAlex 2yr mean citedness):** {{ jr.openalex.mean_citedness_2yr }}{% if jr.openalex.h_index is not none %} · H-index {{ jr.openalex.h_index }}{% endif %}
+{% endif -%}
+{% if p.tldr %}- **TLDR：** {{ p.tldr }}
+{% endif -%}
+{% if p.abstract %}
+> {{ p.abstract | replace("\n", " ") | truncate(600) }}
+{% endif %}
+{% endfor %}
+{% set any_rank = namespace(v=false) %}{% for p in paper_list %}{% if p.journal_rank and (p.journal_rank.cas or p.journal_rank.jcr or p.journal_rank.sjr) %}{% set any_rank.v = true %}{% endif %}{% endfor %}
+{% if any_rank.v %}
+## 期刊分区说明
+
+分区数据在运行时从公开镜像拉取，不随本技能分发。中科院"区"和 SJR 四分位是分区，不是影响因子；只有 JCR 的 IF 才是影响因子。
+{% for p in paper_list %}{% if loop.first and p.journal_rank_attribution %}
+{{ p.journal_rank_attribution }}
+{% endif %}{% endfor %}
+{% endif %}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Submission Package"
+  short_description: "Assembles the non-manuscript parts of a submission from facts the authors confirm: AI-use..."
+  default_prompt: "Use $submission-package on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

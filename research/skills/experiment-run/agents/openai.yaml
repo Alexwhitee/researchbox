@@ -1,0 +1,4 @@
+interface:
+  display_name: "Experiment Run"
+  short_description: "Implements and executes approved experiment cards or plan items, locally or on one GPU host, with a..."
+  default_prompt: "Use $experiment-run on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

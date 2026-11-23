@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review Simulator"
+  short_description: "Simulates peer review of a manuscript with two to four mutually blind reviewer lenses, an..."
+  default_prompt: "Use $review-simulator on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Drawio Figures"
+  short_description: "Generates editable Draw."
+  default_prompt: "Use $drawio-figures on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

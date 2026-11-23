@@ -1,0 +1,2 @@
+claim_id,claim,n_datasets,n_seeds,value,evidence_pointer,raw_output_read,eval_type,integrity_status,verdict,confidence,supports,does_not_support,missing_evidence,revision,next_step,reason
+C1,"Method X improves accuracy over baseline Y on benchmark Z",1,5,85.3,results/main.json#acc,Y,real_gt,pass,partial,medium,"+2.1 points over Y on Z, mean of 5 seeds","no evidence on other datasets","second dataset; seed spread reported","Weaken to 'on Z'; add dataset when run","experiment-plan: add dataset B",

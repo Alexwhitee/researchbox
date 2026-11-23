@@ -1,0 +1,4 @@
+interface:
+  display_name: "Literature Review Zh"
+  short_description: "Writes a Chinese literature review or related-work section from an audited candidate pool, scoring..."
+  default_prompt: "Use $literature-review-zh on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

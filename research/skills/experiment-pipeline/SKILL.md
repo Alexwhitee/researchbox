@@ -1,0 +1,67 @@
+---
+name: experiment-pipeline
+description: >-
+  Routes the experiment part of a thesis or paper through its lifecycle, for a local no-GPU setup
+  or a server GPU setup, by naming the one skill that fits the current step and checking its
+  entry gate. Use when the user asks 实验怎么做, 实验流程, 下一步做什么实验, 实验组合, how to organize experiments,
+  what to run next, or is unsure which research-process skill applies.
+metadata:
+  stage: workflow
+---
+
+# experiment-pipeline：实验流程路由
+
+## Overview
+
+薄路由，不执行实验。先判断实验环境（A 本地无 GPU / B 服务器 GPU），再按步骤指向该用的 skill，查入口条件，把决定记到 `PIPELINE.md`。实验由作者做主：每张实验卡、每次长任务、每个结论都要作者点头。
+
+## When to use
+
+- 用户要做硕士论文/论文的实验部分，不确定先做什么、该用哪个 skill。
+- 用户换步骤（计划做完要运行、运行完要判断结论、要投稿前查证据缺口）。
+
+## When NOT to use
+
+- 用户已说出具体任务（“复现这个仓库”“训练挂了 CUDA OOM”）：直接用对应 skill（`paper-reproduction`、`safe-debug`）。
+- 要决定选题或判断 idea 值不值得做：用 `research-idea`。
+- 英文论文写作：`paper-pipeline`；中文学位论文写作：`thesis-pipeline`；统计报告规范：`stats-audit`。
+- 不确定该进实验、英文论文、中文学位论文还是图与汇报：用 `research-router`。
+
+## Core procedure
+
+1. **判断环境。** A：调用 API 评测、检索召回、规则/统计方法、小模型、数据分析。B：训练或微调、大规模推理、多 seed 长任务、需排队的 sweep。两者都有时先 A 做小规模验证，再 B 跑正式实验。
+2. **判断步骤。** 看工作区：有无实验计划/实验卡、运行日志、结果文件、claim 清单。仍不明确只问一句：“现在是：还没计划、已有计划待运行、已有结果待审计，还是要判断结论？”
+3. **选 skill**，按下表。最多一个主 skill、一个后续。
+4. **查入口条件**，不满足就说缺什么、哪个 skill 能产出；作者明确要求越过时照做并记录。
+5. **交接并留痕**：在 `PIPELINE.md` 追加一行（模板见 `assets/PIPELINE.template.md`）。
+
+## 步骤表
+
+| 步骤 | A 本地无 GPU | B 服务器 GPU | 入口条件 |
+|---|---|---|---|
+| 复现基线 | `paper-reproduction` | `paper-reproduction`，再 `experiment-run` | 论文或仓库地址 |
+| 规划实验 | `experiment-plan` | `experiment-plan` | 论文合同的论断表（C1..Cn），或 claim 清单、研究方案 |
+| 小规模探索 | `research-explore`（需作者明确授权） | 同左 | 已选定任务、数据、评测 |
+| 搭环境、固定种子 | `setting-up-reproducible-analysis` | 同左 | 已批准的实验卡 |
+| 执行 | `experiment-run` | `experiment-run`（训练启动用它的训练模式） | 已批准的实验卡 |
+| 多配置排队与监控 | 不需要 | `experiment-queue` | SSH 与服务器配置由作者自备 |
+| 运行异常 | `investigating-anomalous-results`、`safe-debug` | 同左 | 报错或异常指标 |
+| 结果审计 | `result-audit` | `result-audit` | 原始日志与指标 |
+| 声称前检查 | `result-audit`（声称前闸门） | 同左 | 要写进正文的结论 |
+| 判断结论与补消融 | `result-to-claim` | 同左 | 通过审计的结果 |
+| 统计报告 | `stats-audit` | 同左 | 结果表与实验协议 |
+| 投稿前证据缺口 | `venue-evidence-audit` | 同左 | 目标 venue 与现有证据 |
+| 交接写作 | `paper-pipeline`（英文论文）或 `thesis-pipeline`（中文学位论文） | 同左 | 通过 `claim_ledger.py validate` 的论断账本；写作链只读，不改判定 |
+
+See: references/combos.md
+
+## Output
+
+识别出的环境与步骤、下一个 skill、入口条件结果、作者必须提供的一项输入。控制在十行内。
+
+## Boundaries
+
+- 先规划后运行；声称前必须重跑并读原始输出；异常先查原因再调参；结论分级；记录命令、commit、seed、配置、环境。
+- 长任务、远程任务、付费调用、覆盖或删除数据，都先说清命令、成本和停止条件并得到作者同意。
+- 本集合没有覆盖 RAG、Agent Memory 方向的评测协议（检索器对比、记忆机制消融、基线选择需要作者自己设计，可用 `experiment-plan` 起草）。
+- 路由器只留日志，不自动推进步骤。

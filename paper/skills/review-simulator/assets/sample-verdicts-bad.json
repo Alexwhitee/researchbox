@@ -1,0 +1,9 @@
+{
+  "items": [
+    {"id": "R1-M1", "verdict": "FULLY_ADDRESSED", "evidence_pointer": "Sec 4",
+     "evidence_quote": "state-of-the-art everywhere"},
+    {"id": "R9-M1", "verdict": "NOT_ADDRESSED"}
+  ],
+  "new_issues": [{"id": "N1", "attribution": "regression", "severity": "minor", "blocking": true}],
+  "escalations": [{"id": "E1", "floor": "major_revision"}]
+}

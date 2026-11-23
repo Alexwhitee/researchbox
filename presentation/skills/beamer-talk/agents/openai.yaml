@@ -1,0 +1,4 @@
+interface:
+  display_name: "Beamer Talk"
+  short_description: "Builds academic Beamer slides (XeLaTeX) from a thesis or paper given as ."
+  default_prompt: "Use $beamer-talk on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

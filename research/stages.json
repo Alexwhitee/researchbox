@@ -1,0 +1,34 @@
+[
+ [
+  "workflow",
+  "0. Workflow and routing"
+ ],
+ [
+  "idea",
+  "1. Idea and question"
+ ],
+ [
+  "literature",
+  "2. Literature search and review"
+ ],
+ [
+  "reading",
+  "3. Reading"
+ ],
+ [
+  "citation",
+  "4. Citation check"
+ ],
+ [
+  "plan",
+  "5. Experiment planning"
+ ],
+ [
+  "run",
+  "6. Running and reproduction"
+ ],
+ [
+  "audit",
+  "7. Result audit and claims"
+ ]
+]

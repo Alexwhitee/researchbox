@@ -1,0 +1,4 @@
+interface:
+  display_name: "Research Router"
+  short_description: "Thin top-level router for the research skill collection: decides whether a request belongs to the..."
+  default_prompt: "Use $research-router on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

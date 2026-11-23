@@ -1,0 +1,4 @@
+interface:
+  display_name: "Thesis Pipeline"
+  short_description: "Routes a Chinese master's or doctoral thesis project through its lifecycle, from literature and..."
+  default_prompt: "Use $thesis-pipeline on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

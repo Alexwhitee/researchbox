@@ -1,0 +1,31 @@
+% Fixture with planted violations for scripts/aaai27_check.py.
+\documentclass[letterpaper]{article}
+\usepackage{aaai2027}
+\usepackage{hyperref}
+\usepackage{geometry}
+\usepackage[hyphens]{url}
+\usepackage{graphicx}
+\urlstyle{rm}
+\def\UrlFont{\rm}
+\usepackage{natbib}
+\usepackage{caption}
+\frenchspacing
+\pdfinfo{
+/TemplateVersion (2027.1)
+}
+\title{A Small Sample Title}
+\author{Jane Doe}
+\affiliations{Some University}
+\setlength{\textwidth}{7in}
+\begin{document}
+\maketitle
+\begin{abstract}
+We study a toy problem~\cite{smith2020}.
+\end{abstract}
+\section{Introduction}
+\input{intro.tex}
+\includegraphics[trim=0 0 0 0,clip,width=\columnwidth]{fig.pdf}
+\bibliographystyle{aaai}
+\bibliography{refs}
+\section{Late section}
+\end{document}

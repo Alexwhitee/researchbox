@@ -1,0 +1,10 @@
+# The four chain entry points, plus the skill that produces the claim ledger.
+# research
+experiment-pipeline
+result-to-claim
+# paper
+paper-pipeline
+# thesis
+thesis-pipeline
+# presentation
+presentation-pipeline

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Citation Checker"
+  short_description: "Checks the citations of a paper straight from its LaTeX source or PDF, without needing a clean ."
+  default_prompt: "Use $citation-checker on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

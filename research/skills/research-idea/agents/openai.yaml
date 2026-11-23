@@ -1,0 +1,4 @@
+interface:
+  display_name: "Research Idea"
+  short_description: "Turns the user's materials (project background, results, a draft, a repo, or a vague lead) into a..."
+  default_prompt: "Use $research-idea on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."
