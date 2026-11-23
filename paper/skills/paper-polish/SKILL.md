@@ -51,7 +51,7 @@ own when applying one reviewer comment everywhere.
   `paper-writer` (Introductions included).
 - The user wants the paper's logic skeleton planned. Use `tech-paper-template`.
 - The user wants a reviewer-style audit of the manuscript. Use
-  `pre-submission-reviewer`.
+  `review-simulator` (manuscript check mode).
 
 ## The overriding rule: stay faithful to the author's meaning
 
@@ -79,7 +79,7 @@ A useful self-check: after polishing, put your version beside the original and
 ask, sentence by sentence, "is the scientific meaning of this sentence the same
 one the author wrote?" Every "not quite" is a place you must flag.
 
-## Never fabricate content
+## Boundaries on factual content
 
 Polishing means saying what the author already wrote, better. It does not mean
 completing the content.
@@ -171,6 +171,8 @@ better. Reviewers see through it, and it is dishonest.
 Instead of "previous methods all fail", state the difference precisely:
 "Although previous studies showed X, their performance under Y remains
 unclear." This keeps integrity and still makes the gap plain.
+
+For a Nature-family revision, use the [published article patterns](references/published-article-patterns.md) to check rhetorical moves against the author's evidence and intended meaning.
 
 ## Removing AI tone
 
@@ -267,7 +269,7 @@ differently:
 2. **The core claim itself may not hold.** For example, the author's own
    reported data show the method matched or beaten by a simple baseline. Do not
    write a defense for it and do not invent an optimistic reading. State it
-   plainly and suggest a proper audit with `pre-submission-reviewer` (for a
+   plainly and suggest a proper audit with `review-simulator` (manuscript check mode) (for a
    manuscript) or `research-idea` (for the underlying idea) before further
    polishing.
 

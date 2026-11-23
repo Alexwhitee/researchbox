@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paper To Patent"
+  short_description: "Draft Chinese invention patent materials and technical disclosures grounded in a research paper or..."
+  default_prompt: "Use $paper-to-patent on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

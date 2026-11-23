@@ -28,7 +28,7 @@
 | latex-arxiv-SKILL (appautomaton) | MIT | `latex-toolkit`、`survey-paper-writer`、`reference-verifier` |
 | academic-deai | MIT | `revision-gate` |
 | academic-revision-checklist (Nanjie Rao) | 文本 CC BY 4.0，脚本 MIT | `revision-gate` |
-| nature-skills 子集 | Apache-2.0（有改写） | `review-simulator`、`reference-verifier`、`stats-audit` |
+| nature-skills | 仓库 Apache-2.0，部分技能 MIT，见各技能的声明和附带许可证 | 本轮移植与原有技能的补充功能见 [功能对照](docs/NATURE_INTEGRATION.md)，[上游 Apache-2.0 文本](docs/licenses/nature-skills-Apache-2.0.txt) |
 | humanizer-zh-next、ChineseResearchLaTeX | MIT | `rebuttal-writer`（仅原则）；ChineseResearchLaTeX 另用于 `citation-checker`、`literature-review-zh`、`literature-search`、`research-idea` |
 | academic-research-skills | MIT（旧 README） | `sr-screener`、`submission-package`、`integrity-audit`、`review-simulator`、`paper-pipeline` |
 | vibe-thesis-skills | Apache-2.0（旧 README） | `chapter-structure-refactor`、`formula-normalizer`、`image-description`、`svg-flowchart`、`thesis-polish-zh`、`thesis-reviewer`、`thesis-literature` |

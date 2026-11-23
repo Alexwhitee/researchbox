@@ -43,7 +43,7 @@ same independent-unit question.
 
 - Designing the experiment suite and research questions for a benchmark paper.
   Use `tech-paper-template`.
-- Choosing chart types and styling. Use `figure-designer`; this skill only
+- Choosing chart types and styling. Use `presentation-pipeline` (figure design mode); this skill only
   checks what a figure statistically states.
 - Whole-paper simulated review with scores. Use `review-simulator`; this skill
   supplies its statistics lens.
@@ -78,6 +78,8 @@ same independent-unit question.
    revision grounded only in supplied facts, and a short list of questions
    for the author.
    See: references/templates.md.
+
+For a flagship Nature Article, use the [journal-specific statistics checklist](references/nature-article-requirements.md) and confirm the applicable requirements against current official instructions.
 
 ## Output
 

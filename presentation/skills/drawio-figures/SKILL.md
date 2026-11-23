@@ -32,7 +32,7 @@ draw.io 的价值在装饰性和可拖拽编辑。内容简单（三个阶段四
 
 ## When NOT to use
 
-- 不确定该画什么图、图该讲什么：用 `figure-designer`。
+- 不确定该画什么图、图该讲什么：用 `presentation-pipeline`（图件设计模式）。
 - 要嵌进 LaTeX 的精确结构图、带公式或嵌入热力图的方法图，或内容很简单（层级少于 4 层、模块少）：用 `tikz-figures`。
 - 按数据画统计图，或复刻论文里的统计图：用 `data-plotting`。
 - 用图像生成模型出示意图：用 `ai-figure-pipeline`。

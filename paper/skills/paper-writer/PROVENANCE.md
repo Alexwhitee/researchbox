@@ -110,3 +110,7 @@ lists, the combined self-checks, and the cross-references to sibling skills.
 
 Distributed under the project license (CC BY-NC-SA 4.0). Both source projects are
 MIT; their copyright notices are retained here.
+
+## nature-skills integration
+
+- Adapted [nature-summary-paragraph.md](https://github.com/Yuan1z0825/nature-skills/blob/14ca69710cae192325395a380e9cdd4ae5d9d0c8/skills/nature-writing/references/nature-summary-paragraph.md) under the upstream Apache-2.0 license.

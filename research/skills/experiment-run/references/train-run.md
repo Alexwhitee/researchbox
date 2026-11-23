@@ -20,7 +20,7 @@ Executes one already-selected training command in escalating steps and normalize
 - Choosing the reproduction target, environment setup, or inference/evaluation-only runs: `paper-reproduction`.
 - Exploratory sweeps, speculative variants or idea implementation: `research-explore`.
 - Batch or multi-seed queues over SSH: `experiment-queue`; planning the experiments: `experiment-plan`; the author's experiment cards: the main procedure in `SKILL.md` (it uses this training mode for the launch steps of a card whose run is a training command).
-- A crash needing diagnosis: `safe-debug`. A surprising result: `investigating-anomalous-results`.
+- A crash needing diagnosis: `safe-debug`. A surprising result: `safe-debug` (abnormal result mode).
 
 ## Core procedure
 

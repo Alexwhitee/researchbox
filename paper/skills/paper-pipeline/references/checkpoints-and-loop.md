@@ -85,7 +85,7 @@ Common misroutes:
 | "Review my paper" but there is only an outline | `tech-paper-template`, then drafting | there is nothing to review yet |
 | "Check my citations" while the paper is unfinished | finish the draft first, then `citation-checker` | citations change with the text |
 | "I got reviewer comments" | the response branch | needs per-concern strategy, not "fix what they said" |
-| "Write me a paper on X" with no material | `deep-research` and the idea stage first | text without evidence invents it |
+| "Write me a paper on X" with no material | `literature-review-zh` (deep research mode) and the idea stage first | text without evidence invents it |
 | "Is this ready to submit?" | pre-review checkpoint, `review-simulator`, `venue-compliance` | readiness is several checks, not one |
 
 ## 4. Resuming in a fresh session

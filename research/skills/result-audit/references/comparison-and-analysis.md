@@ -30,7 +30,7 @@ Keep failed and diverged runs in the table, marked, instead of dropping them.
 - Several seeds: report the mean, the spread (state whether it is standard deviation or standard error),
   and the number of seeds; check that reruns agree.
 - A parameter sweep: say whether the trend is monotonic, U-shaped or plateaus.
-- Flag outliers and suspicious runs and route them to `investigating-anomalous-results` instead of removing them.
+- Flag outliers and suspicious runs and route them to `safe-debug` (abnormal result mode) instead of removing them.
 - A difference smaller than the seed-to-seed spread is not an improvement. For tests, intervals and
   multiple comparisons use `stats-audit`.
 

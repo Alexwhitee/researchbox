@@ -67,7 +67,7 @@ Show raw numbers before any reading of them:
 Then interpret: compare against the right baseline (same configuration), flag negative deltas, NaN and
 divergence, say which runs are still going (progress bars, iteration counts), and suggest the next step.
 If a result looks wrong, read the training log for errors before concluding anything, and use
-`investigating-anomalous-results` before touching hyperparameters.
+`safe-debug` (abnormal result mode) before touching hyperparameters.
 
 ## 7. Cost and polling rules
 

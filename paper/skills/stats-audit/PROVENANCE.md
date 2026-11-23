@@ -35,3 +35,7 @@ Portfolio requirements) were kept to a single row of examples in
 - Clinical, regulatory and trial-design statistics (CONSORT, ARRIVE and
   similar): out of scope for a CS-first audience.
 - Nothing taken from `academic-research-skills` or `oral-paper-skill`.
+
+## nature-skills integration
+
+- Adapted [nature-article-requirements.md](https://github.com/Yuan1z0825/nature-skills/blob/14ca69710cae192325395a380e9cdd4ae5d9d0c8/skills/nature-statistics/references/nature-article-requirements.md) under the upstream Apache-2.0 license.

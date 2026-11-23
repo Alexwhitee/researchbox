@@ -6,7 +6,7 @@ description: >-
   (verified / needs_review / unverified / check_failed, never silently dropped), per-citation
   topical relevance, and whether review-style sentences are supported by the cited paper. Use
   when the user asks to verify citations, check the bib file, find fake citations, 核查引用,
-  检查参考文献, 引用是否真实, or whether each \cite matches the cited paper.
+  检查参考文献, 卷年冲突, DOI 逐字段核对, or whether each \cite matches the cited paper.
 metadata:
   stage: citation
 ---
@@ -40,6 +40,8 @@ metadata:
 - 要润色语言：用 `paper-polish`。本 skill 不做润色。
 
 ## 前置条件与依赖
+
+需要用多来源追查某条题录的卷年、作者顺序、页码和 DOI 冲突，或准备 Zotero 修订时，读 [题录字段审计](references/reference-metadata-audit/workflow.md)。先输出差异和证据，对照来源并经作者确认后再回写。
 
 - Python 3.9+。在线存在性核查需要 `requests`；读 PDF 需要 `PyMuPDF`（可选）。列在 `requirements.txt`，缺少时脚本会提示安装，不要装进全局 Python，用虚拟环境。
 - 在线查询只访问公开、免密钥的学术接口，每次只发题名等少量文本。没有网络时在线检查整体跳过，状态记为 `not_checked`，不能写成“已核实”。

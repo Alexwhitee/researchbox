@@ -5,7 +5,7 @@ experiment-pipeline
 experiment-plan
 experiment-queue
 experiment-run
-investigating-anomalous-results
+safe-debug
 literature-review-zh
 literature-search
 paper-deep-reader
@@ -14,11 +14,10 @@ research-explore
 research-idea
 result-audit
 result-to-claim
-safe-debug
-setting-up-reproducible-analysis
-venue-evidence-audit
 # presentation: the one entry point for figures, talks and posters
 presentation-pipeline
 drawio-figures
 # router: top-level entry that picks the chain
 research-router
+
+# research

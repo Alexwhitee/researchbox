@@ -1,0 +1,4 @@
+interface:
+  display_name: "Literature Download"
+  short_description: "Retrieve academic full texts and supporting information through authorized open-access, publisher..."
+  default_prompt: "Use $literature-download on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

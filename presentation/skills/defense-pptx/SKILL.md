@@ -26,7 +26,7 @@ metadata:
 
 - 不要求 `.pptx`、希望得到 LaTeX 源码：单篇论文用 `beamer-talk`；中文学位论文 XeLaTeX 工程用 `beamer-talk`。
 - 海报：`academic-poster`。
-- 单张图的设计、绘制：`figure-designer`、`tikz-figures`、`drawio-figures`、`data-plotting`。
+- 单张图的设计、绘制：`presentation-pipeline`（图件设计模式）、`tikz-figures`、`drawio-figures`、`data-plotting`。
 - 要从零设计一套新视觉风格：本 skill 默认不重设计模板，需要时先让作者明确同意。
 
 ## Core procedure

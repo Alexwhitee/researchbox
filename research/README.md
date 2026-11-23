@@ -58,11 +58,8 @@
 
 | Skill | What it does |
 |---|---|
-| [`investigating-anomalous-results`](skills/investigating-anomalous-results/SKILL.md) | Root-cause discipline for results that are surprising, impossible, too good, contradict a sanity check, fail to replicate, or a pipeline... |
 | [`result-audit`](skills/result-audit/SKILL.md) | Audits finished experiment results before any claim is written: checks ground-truth provenance, score normalization, phantom or untraceable... |
 | [`result-to-claim`](skills/result-to-claim/SKILL.md) | Decides what a finished set of experiments actually supports: for each intended claim it records yes, partial or no with an evidence... |
-| [`setting-up-reproducible-analysis`](skills/setting-up-reproducible-analysis/SKILL.md) | Sets up an isolated, reproducible workspace before analysis or experiments run: detect or create an isolated worktree, pin the environment... |
-| [`venue-evidence-audit`](skills/venue-evidence-audit/SKILL.md) | Audits what experimental evidence a target venue expects by reading five to ten recent, highly relevant papers from it, then compares their... |
 | [`result-audit`](skills/result-audit/SKILL.md) | Gate that stops any result, effect, significance or reproducibility claim until the analysis has been run fresh from raw data and its... |
 
 ## 目录

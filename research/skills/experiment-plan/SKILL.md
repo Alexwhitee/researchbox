@@ -6,7 +6,7 @@ description: >-
   acceptance, rejection and stop conditions, a P0-first run order, and an ablation plan that unlocks
   only after the main result supports the claim. Use when the user asks for an experiment plan,
   ablation matrix, baseline and evaluation protocol, run order or compute budget. 触发于：实验方案、
-  实验设计、消融实验规划、基线对比、实验矩阵、算力预算、实验卡片、先跑哪些实验。
+  实验设计、消融实验规划、基线对比、实验矩阵、算力预算、实验卡片、先跑哪些实验。Also use when comparing existing evidence against a target venue or checking 投稿证据缺口.
 metadata:
   stage: plan
 ---
@@ -40,10 +40,13 @@ component (LLM, VLM, diffusion, RL) is genuinely useful and not decorative.
 - The user wants to launch or implement runs: `experiment-run`; many seeds or configs on a server:
   `experiment-queue`; reproducing an existing repository: `paper-reproduction`.
 - The user wants to judge finished results: `result-audit` (integrity) or `result-to-claim`
-  (what the results support); evidence gaps for a target venue: `venue-evidence-audit`.
+  (what the results support).
 - The user wants statistical reporting reviewed: `stats-audit` (paper project).
 
 ## Core procedure
+
+For a venue-specific evidence audit, use the [venue evidence mode](references/venue-evidence-audit/workflow.md).
+It accepts the target venue and existing project evidence and can run before planning or before submission.
 
 0. **Load context.** Read what exists: proposal or method notes, earlier results, constraints
    (data, compute, deadline). Derive the rest from the user's message. Ask only for what would
@@ -72,6 +75,8 @@ component (LLM, VLM, diffusion, RL) is genuinely useful and not decorative.
    approved cards go to `experiment-run` or `experiment-queue`.
 
 ## Modes
+
+- **Venue evidence mode.** Compare the draft or experiment plan with evidence expected by the target venue, then turn the material gaps into scoped follow-up experiments. [Workflow and validator](references/venue-evidence-audit/workflow.md).
 
 - **Ablation mode.** Runs only when the main result supports the claim (verdict supported or
   partial from `result-to-claim`). Single-variable isolation, reviewer-perspective design, matrix

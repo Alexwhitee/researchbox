@@ -16,7 +16,7 @@
 This file covers what a CS or AI paper must report so a reader can tell signal
 from noise. Experiment-suite design for benchmark papers (coverage of models,
 RQ-driven analyses) lives in `tech-paper-template`; chart choices live in
-`figure-designer`. Neither is repeated here.
+`presentation-pipeline` (figure design mode). Neither is repeated here.
 
 ## 1. What must be stated for any reported number
 

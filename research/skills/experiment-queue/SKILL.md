@@ -38,7 +38,7 @@ exists, nothing more.
 - Planning which experiments to run, ablation matrices, cards: use `experiment-plan`.
 - A single conservative training launch with startup verification: use `experiment-run`.
 - A traceback, NaN loss or OOM you need to understand: use `safe-debug`, then
-  `investigating-anomalous-results` if the result itself looks wrong.
+  `safe-debug` (abnormal result mode) if the result itself looks wrong.
 - Judging whether finished results are valid or support a claim: use `result-audit`,
   then `result-to-claim`.
 - Modal, Vast.ai or Slurm submission: they have their own orchestration; this scheduler drives
@@ -60,7 +60,7 @@ exists, nothing more.
 4. **Pre-flight on the host.** SSH works, the conda environment exists and imports what the jobs
    need, `cwd` exists, preconditions (checkpoints, data) hold, enough GPUs are free. If the
    environment is unproven, run one small real task first (route to `experiment-run`,
-   `setting-up-reproducible-analysis`). A wave dying at import time means the environment was never
+   `experiment-run` (reproducible setup mode)). A wave dying at import time means the environment was never
    validated, not that the queue is broken.
 5. **Launch detached** with `nohup python3 queue_manager.py --manifest ... --state ... --log-dir ...`
    on the host, after copying the scripts and manifest there; record the run directory so you can

@@ -17,7 +17,7 @@
 Related Work is a positioning tool, not a literature survey. Every cited work is
 there to place this paper's contribution. A reader should finish it knowing
 exactly where the paper sits in the literature and what separates it from the
-closest work. A full survey belongs in `survey-paper-writer` or `deep-research`.
+closest work. A full survey belongs in `survey-paper-writer` or `literature-review-zh` (deep research mode).
 
 ## 2. Where to put it
 

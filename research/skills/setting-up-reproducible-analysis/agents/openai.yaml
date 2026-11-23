@@ -1,4 +1,0 @@
-interface:
-  display_name: "Setting Up Reproducible Analysis"
-  short_description: "Sets up an isolated, reproducible workspace before analysis or experiments run: detect or create an..."
-  default_prompt: "Use $setting-up-reproducible-analysis on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

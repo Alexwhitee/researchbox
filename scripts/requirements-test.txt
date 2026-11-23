@@ -1,0 +1,11 @@
+-r ../research/requirements-lint.txt
+-r ../research/skills/literature-search/requirements.txt
+-r ../research/skills/literature-download/requirements.txt
+-r ../research/skills/paper-pdf-translation/requirements.txt
+-r ../paper/skills/paper-to-patent/requirements.txt
+-r ../thesis/skills/paper-format-agent/requirements.txt
+pytest>=7
+Pillow>=10
+matplotlib>=3.8
+Jinja2>=3.1
+md-to-word-docx==3.2.0

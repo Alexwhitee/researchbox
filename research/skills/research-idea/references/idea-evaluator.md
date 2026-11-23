@@ -49,7 +49,7 @@ writing begins.
   Use plain conversation; see handbook 2.3 for a disruptive-innovation
   playbook.
 - The user asks for review of an existing manuscript. Use
-  `pre-submission-reviewer`.
+  `review-simulator` (manuscript check mode).
 - The user asks to evaluate a benchmark contribution specifically.
   Use `tech-paper-template` in targeted mode.
 

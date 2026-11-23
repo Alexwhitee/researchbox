@@ -1,7 +1,10 @@
 ---
 name: safe-debug
 description: >-
-  Conservative diagnosis of deep learning research failures before any patching: given a traceback, CUDA OOM, checkpoint load failure, shape mismatch, NaN loss or training failure, narrow the root cause, propose the smallest fix, and require explicit approval before editing, keeping debug fixes separate from research contributions. Use when the user pastes an error, says 报错, 训练崩了, loss 是 NaN, 显存不足, or asks why a run failed and wants a diagnosis first.
+  Diagnoses failures and suspicious research results with evidence before patching. Use when investigating tracebacks,
+  CUDA OOM, NaN loss, failed replication, missing signals and inconsistent metrics, including 报错,
+  训练崩了, 显存不足, 结果太好, 结果对不上 or 异常结果. Proposes the smallest fix and records changes
+  that affect experimental meaning or comparability.
 metadata:
   stage: run
 ---
@@ -16,10 +19,10 @@ Diagnose first, edit later. The skill reads the error or symptom, narrows the li
 
 - A traceback, terminal error, CUDA OOM, checkpoint load failure, shape mismatch, NaN loss or other concrete failure in training or inference.
 - The user wants root-cause narrowing and a minimal patch plan before code changes.
+- A result is surprising, contradictory or implausible. Start with the [abnormal result mode](references/investigating-anomalous-results/workflow.md) before changing parameters or reporting the result.
 
 ## When NOT to use
 
-- A result that is merely surprising or implausible with no crash: `investigating-anomalous-results`.
 - A repository walkthrough with no active failure: `paper-reproduction`.
 - Speculative adaptation, refactors or trying ideas: `research-explore`.
 - Failures of the reproduction flow itself (selection, setup): `paper-reproduction` uses this skill for the failing command.

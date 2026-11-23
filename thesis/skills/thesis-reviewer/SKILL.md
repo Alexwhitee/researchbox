@@ -31,7 +31,7 @@ metadata:
 | 论断与引文或自有证据是否对得上 | `integrity-audit` |
 | 统计与实验报告是否规范 | `stats-audit` |
 | 按本评审的意见执行润色修复 | `thesis-polish-zh` |
-| 按本评审的意见整章重构 | `chapter-structure-refactor` |
+| 按本评审的意见整章重构 | `thesis-polish-zh`（整章结构模式） |
 | 中文 `.tex` 工程里带行号定位的机检（术语一致性、逻辑、摘要、结论、`deai`），或逐段改写 AI 痕迹 | `latex-thesis-zh` |
 
 本技能 Part C 的 AI 痕迹审查只出报告。判断标准与 `thesis-polish-zh` 共用 `humanizer-zh-patterns.md`；与 `latex-thesis-zh` 的 `deai` 模块有出入时，以 `deai` 为准。

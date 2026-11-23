@@ -1,0 +1,70 @@
+<section class="hero wrap">
+  <div class="hero-copy">
+    <p class="eyebrow"><span class="pip"></span> Codex · Claude Code</p>
+    <h1>从实验证据<br>写到论文<span>。</span></h1>
+    <p class="lede">ResearchBox 把文献、实验、写作和汇报串成一套科研工作流。每条结论有来源，每次交接有记录。</p>
+    <div class="actions"><a class="button primary" href="/guide/#install">开始使用 <span aria-hidden="true">↗</span></a><a class="button" href="/guide/#skills">查找技能 <span aria-hidden="true">→</span></a></div>
+    <div class="metrics"><span><strong>{{COUNT}}</strong> 个技能</span><span><strong>{{PACKS}}</strong> 个技能包</span></div>
+  </div>
+  <section class="terminal" aria-labelledby="demo-title">
+    <header><span id="demo-title"><i aria-hidden="true"></i> 证据交接演示</span><small>合成数据</small></header>
+    <div class="steps" role="group" aria-label="查看各阶段">
+      <button type="button" aria-pressed="true" data-step="contract">合同</button>
+      <button type="button" aria-pressed="false" data-step="experiment">实验</button>
+      <button type="button" aria-pressed="false" data-step="ledger">账本</button>
+      <button type="button" aria-pressed="false" data-step="draft">稿件</button>
+    </div>
+    <div class="demo-content" aria-live="polite">
+      <p id="demo-file" class="file">PAPER_CONTRACT.md</p>
+      <p id="demo-heading" class="demo-heading">先定义要验证的论断</p>
+      <pre id="demo-example">C1  检索器 R 在基准 W 上准确率更高
+对照：同一索引、同一评估预算
+证据：至少比较三个随机种子</pre>
+      <p id="demo-note" class="demo-note">交给 experiment-plan 写实验卡。</p>
+    </div>
+  </section>
+</section>
+<section class="strip" id="workflow">
+  <div class="wrap">
+    <h2>科研到了哪一步？</h2>
+    <p>方向还不明确时，从 research-router 开始。知道要什么时，直接点名技能。</p>
+    <div class="lanes">
+      <a href="/guide/#router"><span>入口</span><strong>判断下一步</strong><code>research-router</code></a>
+      <a href="/guide/#research"><span>研究与实验</span><strong>把结果核实</strong><code>experiment-pipeline</code></a>
+      <a href="/guide/#paper"><span>英文论文</span><strong>写稿、核验、回应</strong><code>paper-pipeline</code></a>
+      <a href="/guide/#thesis"><span>中文学位论文</span><strong>从开题到定稿</strong><code>thesis-pipeline</code></a>
+      <a href="/guide/#presentation"><span>图与汇报</span><strong>把证据讲清楚</strong><code>presentation-pipeline</code></a>
+    </div>
+  </div>
+</section>
+<section class="wrap use" id="survey" aria-labelledby="survey-title">
+  <div>
+    <h2 id="survey-title">从多篇论文做综述汇报</h2>
+    <p>按研究问题梳理不同方法，记录数据集、基线和评估条件，再把核验过的比较表做成带出处和讲稿的组会 PPT。</p>
+    <a class="text-link" href="/guide/#survey">查看综述汇报示例 →</a>
+  </div>
+  <ol class="survey-flow">
+    <li><code>literature-search</code><span>找候选论文，可按需用 DeepXiv 补检索和定位实验章节。</span></li>
+    <li><code>literature-review-zh</code><span>按原论文核验方法和结果，把可比条件写进证据表。</span></li>
+    <li><code>paper-to-pptx</code><span>把证据表组织成可编辑的方向综述幻灯片。</span></li>
+  </ol>
+</section>
+<section class="wrap use" aria-labelledby="use-title">
+  <div>
+    <h2 id="use-title">拿一份材料开始</h2>
+    <p>装好技能后，把论文、实验记录或稿件交给 Agent。写清手上的材料和想要的交付物。</p>
+    <a class="text-link" href="/guide/#first-run">查看可以直接使用的示例 →</a>
+  </div>
+  <div class="command">
+    <div class="command-label"><span>在仓库根目录运行</span><button type="button" data-copy="install-code" hidden>复制</button></div>
+    <pre id="install-code">python scripts/install.py --agent codex</pre>
+    <span class="copy-status" role="status"></span>
+    <p>使用 Claude Code 时将 <code>codex</code> 换成 <code>claude</code>。</p>
+  </div>
+</section>
+<section class="wrap faq" aria-labelledby="faq-title">
+  <h2 id="faq-title">常见问题</h2>
+  <details><summary>网站会运行实验或读取文件吗？</summary><p>工作流在你自己的 Codex 或 Claude Code 会话中运行。本网站提供说明、技能目录与合成流程演示。</p></details>
+  <details><summary>可以只装需要的技能包吗？</summary><p>可以。英文论文建议装入口、研究、英文论文三个包，中文学位论文将英文论文包换成学位论文包。制作图表或幻灯片时加上通用汇报包。</p></details>
+  <details><summary>论断检查能判断科学结论是否成立吗？</summary><p>脚本检查账本、证据指针和稿件标记之间的一致性。判断实验设计、指标和原始证据能支撑何种结论仍需研究者审阅。</p></details>
+</section>

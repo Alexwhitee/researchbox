@@ -38,7 +38,7 @@ The core model is **conditional persuasion P(Z=1 | X, Y)**:
 - User wants full rebuttal text copied verbatim → output guidance first; warn
   against blind LLM paste.
 - User asks to evaluate a research idea → use `research-idea`.
-- User asks for pre-submission paper review → use `pre-submission-reviewer`.
+- User asks for pre-submission paper review → use `review-simulator` (manuscript check mode).
 - No review text provided → ask for it first.
 
 ---

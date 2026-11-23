@@ -42,16 +42,17 @@ metadata:
 | 阶段 | 主 skill | 入口条件 |
 |---|---|---|
 | 选题与研究设计 | `research-idea`（有文献支撑的科学问题与可证伪假设）；待证论断落进论文合同的论断表，章节写在 `where` 列 | 一段话的选题描述 |
+| 开题报告、研究计划或申请书 | `research-proposal` | 选题、已有证据和学校或项目要求 |
 | 文献与综述 | `thesis-literature`（作者本地库、`\cite{}`、BibTeX）；联网检索 `literature-search`；用文献池写综述 `literature-review-zh`；系统综述筛选 `sr-screener` | 研究主题或已有题录 |
 | 实验与证据 | `experiment-pipeline`（实验链，产出论断账本）；统计报告审计 `stats-audit` | 论文合同的论断表 |
-| 章节结构与逻辑 | `chapter-structure-refactor` | 作者写的章节草稿 |
+| 章节结构与逻辑 | `thesis-polish-zh`（整章结构模式） | 作者写的章节草稿 |
 | 语言润色与去模板化 | Markdown 或粘贴文本用 `thesis-polish-zh`；`.tex` 工程内用 `latex-thesis-zh`；英文或含大量 LaTeX 公式时润色前后用 `paper-polish` 锁定数字与引用 | 作者写的正文 |
 | 公式与符号 | `thesis-polish-zh` | 含公式的章节 |
-| 图表与插图描述 | `drawio-figures`、`thesis-polish-zh`；图型与叙事设计用 `figure-designer`；数据图与其他图的选择见 `presentation-pipeline` | 图的内容与数据由作者提供 |
+| 图表与插图描述 | `drawio-figures`、`thesis-polish-zh`；图型与叙事设计用 `presentation-pipeline`（图件设计模式）；数据图与其他图的选择见 `presentation-pipeline` | 图的内容与数据由作者提供 |
 | 引用核验 | `citation-checker`（题名查存在、相关性）；`latex-thesis-zh` 的参考文献模块（GB/T 7714 与 DOI 元数据）；整本 `.bib` 字段核对 `citation-checker` | `.tex`、`.bib` 或参考文献列表 |
 | 论断对账 | `thesis-reviewer`（按论断账本核对论文写法不强于判定）；正文论断对被引文献用 `integrity-audit` | 论断账本与正文 |
 | LaTeX 格式与编译 | `latex-thesis-zh` | 学校模板与 `.tex` 工程 |
-| Word 格式 | `paper-format-agent` | `.docx` 与学校格式规范 |
+| Word 格式 | `paper-format-agent` 检查现有 Word，`manuscript-to-word` 从 Markdown 生成 Word | 稿件与目标版式 |
 | 终审与盲审前自查 | `thesis-reviewer`，格式终检配合 `latex-thesis-zh` | 完整初稿 |
 | 评阅意见回复 | `latex-thesis-zh`（评阅意见回复模块） | 评阅意见原文 |
 | 答辩材料 | `beamer-talk`（Beamer/Typst）；要 `.pptx` 用 `defense-pptx`；海报 `academic-poster`；总体选择见 `presentation-pipeline` | 定稿论文 |
@@ -59,7 +60,7 @@ metadata:
 ## 与其他链的关系
 
 学位论文链自己决定阶段和顺序，不经过 `paper-pipeline`。实验由实验链完成并交出论断账本；图、幻灯片、海报的制作工具来自汇报层。
-论文链的 skill 只当作与语言无关的工具使用：`citation-checker`、`stats-audit`、`integrity-audit`、`paper-polish`、`figure-designer`、`sr-screener`。
+论文链的 skill 只当作与语言无关的工具使用：`citation-checker`、`stats-audit`、`integrity-audit`、`paper-polish`、`presentation-pipeline`（图件设计模式）、`sr-screener`。
 它们的正文是英文，处理的内容语言跟随用户材料，用前确认它能处理中文文本。要写的是期刊或会议英文论文时，转 `paper-pipeline`。
 
 See: references/stage-gates.md

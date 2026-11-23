@@ -21,7 +21,7 @@ metadata:
 
 不适用：
 - LaTeX 工程（编译、GB/T 7714、模板）：用 `latex-thesis-zh`；英文 LaTeX 稿用 `latex-toolkit`。
-- 改正文内容、润色、去 AI 味、结构重排：用 `thesis-polish-zh` 或 `chapter-structure-refactor`，不要用本技能。
+- 改正文内容、润色、去 AI 味、结构重排：用 `thesis-polish-zh` 或 `thesis-polish-zh`（整章结构模式），不要用本技能。
 - 答辩幻灯片：用 `beamer-talk`。
 - 只给规范、没有论文文件：只能先提取规则并解释，不能打分。
 

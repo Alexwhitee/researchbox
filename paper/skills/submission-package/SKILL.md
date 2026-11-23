@@ -7,7 +7,7 @@ description: >-
   data, code and ethics statements, and a first-submission cover letter with
   journal form items. Use when the user asks for an AI disclosure, an author
   contribution statement, a funding statement, a cover letter, or a
-  data availability statement.
+  data availability statement or a code repository and dataset access audit.
 metadata:
   stage: submit
 ---
@@ -75,6 +75,7 @@ Draft only the statements the venue asks for.
 - Contributions: `references/authorship-and-credit.md`
 - Funding, acknowledgements, conflict of interest: `references/funding-and-coi.md`
 - Data, code, ethics: `references/availability-and-ethics.md`
+- Data and code access, repository selection, identifiers or metadata: [availability audit](references/data-availability/workflow.md)
 - Cover letter and journal form items: `references/cover-letter-and-journal-items.md`
 
 ### Step 5: Check and hand over

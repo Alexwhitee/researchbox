@@ -31,7 +31,7 @@ metadata:
 
 - 必须交付 `.pptx`，或学校给了 PowerPoint 模板：用 `defense-pptx`。
 - 要做海报：用 `academic-poster`。
-- 要设计或重绘单张图：用 `figure-designer`、`tikz-figures`、`drawio-figures`。
+- 要设计或重绘单张图：用 `presentation-pipeline`（图件设计模式）、`tikz-figures`、`drawio-figures`。
 - 要改论文正文或排版：用 `latex-toolkit`（英文）或 `latex-thesis-zh`（中文学位论文）。
 
 ## Core procedure

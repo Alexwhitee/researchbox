@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paper To Pptx"
+  short_description: "Create a Chinese academic presentation from a paper or reading notes, with source figures..."
+  default_prompt: "Use $paper-to-pptx on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

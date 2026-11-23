@@ -1,4 +1,0 @@
-interface:
-  display_name: "Venue Evidence Audit"
-  short_description: "Audits what experimental evidence a target venue expects by reading five to ten recent, highly..."
-  default_prompt: "Use $venue-evidence-audit on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

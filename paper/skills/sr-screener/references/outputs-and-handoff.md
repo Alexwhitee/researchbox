@@ -82,7 +82,7 @@ remains in the source data.
 
 - **Corpus**: `*_literature_corpus.yaml` lists the advanced records (CSL-style authors, year, DOI or
   PubMed source pointer, venue, tags, `obtained_via: other`, `adapter_name: sr-screener`) with the
-  decision in `tags` and `user_notes`. Give it to `deep-research`, `paper-writer` or
+  decision in `tags` and `user_notes`. Give it to `literature-review-zh` (deep research mode), `paper-writer` or
   `survey-paper-writer` as the curated corpus; they read it first and search only for gaps. It has
   no abstracts, because abstracts can be publisher-copyrighted and the file is often shared.
 - **Verification**: run `citation-checker` on the final reference list before submission.

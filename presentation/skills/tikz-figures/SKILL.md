@@ -31,7 +31,7 @@ metadata:
 
 ## When NOT to use
 
-- 不知道该画什么图、图该讲什么：用 `figure-designer`（动机图 / 总览图 / 实验图的设计范式）。
+- 不知道该画什么图、图该讲什么：用 `presentation-pipeline`（图件设计模式）（动机图 / 总览图 / 实验图的设计范式）。
 - 要可编辑的 draw.io / diagrams.net 文件，或汇报用的技术路线图：用 `drawio-figures`。
 - 手里已有一张图片，想重建成可编辑 Draw.io：用 `drawio-figures`。
 - 按数据画柱状图、折线图、热力图等统计图：用 `data-plotting`；复刻论文里的某张统计图：用 `data-plotting`。

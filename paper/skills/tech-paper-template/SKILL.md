@@ -58,7 +58,7 @@ that file.
   `paper-writer` (typically run this skill first, then
   `paper-writer`).
 - The user has a written draft and wants review feedback. Use
-  `pre-submission-reviewer`.
+  `review-simulator` (manuscript check mode).
 - The idea itself is not yet vetted. Use `research-idea` first.
 
 ## Core procedure
@@ -134,7 +134,7 @@ below.
 Emit the filled template plus the consistency report in the
 Output format below.
 
-## Integrity gate
+## Boundaries and integrity gate
 
 All seven bullets are **[inspection]** class: the LLM verifies each
 directly from the filled template (counting, pattern-matching, or

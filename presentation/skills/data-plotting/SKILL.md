@@ -6,7 +6,7 @@ description: >-
   truncated axes, rainbow colormaps), then renders journal-grade matplotlib with a visual QA loop,
   or fills one of 8 ready paper styles with the user's own data. Also rebuilds an existing plot
   image as editable matplotlib code. Use when the user asks 画图, 数据可视化, 论文数据图, 用什么图好,
-  误差棒, 显著性标注, 色盲配色, 矢量图导出, 多面板, 复刻这个图, or gives a CSV or a figure image.
+  误差棒, 显著性标注, 色盲配色, 矢量图导出, 多面板, R 绘图, 投稿图审查, 复刻这个图, or gives a CSV or a figure image.
 metadata:
   stage: plot
 ---
@@ -27,10 +27,12 @@ metadata:
 
 ## When NOT to use
 
-- 示意图、流程图、架构图：TikZ 用 `tikz-figures`，Draw.io 用 `drawio-figures`，AI 生成示意图用 `ai-figure-pipeline`，设计建议用 `figure-designer`。
+- 示意图、流程图、架构图：TikZ 用 `tikz-figures`，Draw.io 用 `drawio-figures`，AI 生成示意图用 `ai-figure-pipeline`，设计建议用 `presentation-pipeline`（图件设计模式）。
 - 统计方法本身（检验选择、误差类型是否合适、报告是否完整）：用 `stats-audit`。
 
 ## Core procedure
+
+多面板布局、R 绘图、期刊版式和出图终检进入 [期刊图模式](references/journal-figures/workflow.md)。图形摘要涉及生成式示意图时按该模式的授权与核验要求处理。
 
 0. **问清论点。** 这张图要说服读者相信什么？用户没说就从上下文推断并明说假设。
 1. **剖析数据。** `python scripts/profile_data.py data.csv --group group`：列类型、样本量、缺失、分布、异常值、分组 n、相关性、初步图型建议。核对列类型是否被误判、每组 n、是否偏态。

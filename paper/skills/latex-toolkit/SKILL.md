@@ -47,7 +47,7 @@ Resolve the script directory from this file's location. Run each script with
 
 - The task is wording quality, tone or Chinese-to-English rewriting: use `paper-polish`.
 - The task is a review of logic, grammar, figures and LaTeX style conventions
-  such as `~\cite` and label naming: use `pre-submission-reviewer`
+  such as `~\cite` and label naming: use `review-simulator` (manuscript check mode)
   (its `latex-rules.md` owns the style rules; this skill owns the tooling).
 - The task is venue limits, anonymity or checklist compliance: use `venue-compliance`.
 - The task is checking that references are real and correct: use `citation-checker`.

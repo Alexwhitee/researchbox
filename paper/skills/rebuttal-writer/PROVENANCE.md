@@ -70,3 +70,9 @@ The whole skill directory, unchanged in content: SKILL.md body and every file un
 ### Not included
 
 Nothing omitted.
+
+## nature-skills integration
+
+- Adapted [package-consistency-audit.md](https://github.com/Yuan1z0825/nature-skills/blob/14ca69710cae192325395a380e9cdd4ae5d9d0c8/skills/nature-response/references/package-consistency-audit.md) under the upstream Apache-2.0 license.
+- Ported [scripts/check_package_consistency.py](https://github.com/Yuan1z0825/nature-skills/blob/14ca69710cae192325395a380e9cdd4ae5d9d0c8/skills/nature-response/scripts/check_package_consistency.py) and its paired check.
+- Ported [tests/test_package_consistency.py](https://github.com/Yuan1z0825/nature-skills/blob/14ca69710cae192325395a380e9cdd4ae5d9d0c8/skills/nature-response/tests/test_package_consistency.py) and its paired check.

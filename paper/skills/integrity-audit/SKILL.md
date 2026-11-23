@@ -49,7 +49,7 @@ See: references/claim-source-alignment.md
 - Error bars, tests, seeds and significance reporting: use `stats-audit`.
 - Simulating peer review, scoring, or weaknesses a reviewer would raise: use
   `review-simulator`.
-- Grammar, format, banned phrases, LaTeX style: use `pre-submission-reviewer`.
+- Grammar, format, banned phrases, LaTeX style: use `review-simulator` (manuscript check mode).
 - Venue rules, anonymity, page limits: use `venue-compliance`.
 - Rewriting an overclaim after it is found: use `paper-polish`.
 

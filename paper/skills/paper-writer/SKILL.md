@@ -269,6 +269,8 @@ matches the text bidirectionally. Entry formats, author rules, missing-field
 handling, and the alternate styles (APA, Chicago, Harvard, Vancouver):
 references/citation-style.md.
 
+For a broad-audience Nature-family abstract, use the [summary paragraph guide](references/nature-summary-paragraph.md) alongside the local abstract playbook.
+
 ## Output language
 
 Follow an explicit language request first. If the target is a Chinese
@@ -281,10 +283,10 @@ case.
 
 - `paper-polish`: polishing existing prose, including Chinese-to-English.
 - `tech-paper-template`: the pre-writing logic skeleton, including benchmark papers.
-- `pre-submission-reviewer`: reviewer-style audit of the finished draft.
+- `review-simulator` (manuscript check mode): reviewer-style audit of the finished draft.
 - `research-idea`: whether the idea is worth pursuing at all.
 
 If drafting reveals that the problem is not "how to write it" but "does the
 core claim hold", say so plainly in the delivery note and point to
-`pre-submission-reviewer` or `research-idea`. Never write a defense for a
+`review-simulator` (manuscript check mode) or `research-idea`. Never write a defense for a
 claim the user's own data undermines.

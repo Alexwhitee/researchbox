@@ -33,3 +33,7 @@ paper-search-pro scripts and references except the items listed under "Changed" 
 ## Original
 
 `pool_table.py`, `assets/md_template.md.jinja`, `tests/test_cite_chain.py`, the router `SKILL.md`, this file.
+
+## DeepXiv mode
+
+The optional search and section-reading instructions follow the [DeepXiv SDK 1.2.2 CLI](https://github.com/DeepXiv/deepxiv_sdk/tree/95676a17a732655c73d8b28fd7b0c177485db9e8). The SDK is an optional external tool. ResearchBox serves no SDK credentials or runtime code.

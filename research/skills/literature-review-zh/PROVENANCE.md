@@ -36,3 +36,7 @@ The whole `run_pipeline.py` / `pipeline_runner.py` orchestration (82 KB), `confi
 ## Chain integration (2026-11)
 
 - Description: not for writing the 文献综述 chapter inside a Chinese LaTeX thesis from the author's own library (thesis-literature).
+
+## Data interchange
+
+The DeepXiv import mode accepts the official SDK's JSON search envelope and the evidence cache schema of the local 0.2.4 fork at revision `232d95a8e67592114b14b837dec5857d0633e3a6`. The adapter uses the Python standard library and sends no requests. The moved English research mode retains its own provenance under `references/deep-research/`.

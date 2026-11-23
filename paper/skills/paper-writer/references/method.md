@@ -99,7 +99,7 @@ Adapt the shape; the moves stay.
 - The pipeline figure is the most important figure in the section. Data flow runs
   left to right or top to bottom; modules are visually distinct; key tensor shapes
   and the loss location are marked; training and inference paths are separated
-  (for example dashed against solid). For figure design use `figure-designer`; for
+  (for example dashed against solid). For figure design use `presentation-pipeline` (figure design mode); for
   the caption text see references/captions.md.
 - **[AAAI-derived]** Plan the Method at roughly 1.5 to 2.5 pages and scale to the
   event's page limit. Algorithm pseudocode is often more compact than prose

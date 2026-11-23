@@ -24,7 +24,6 @@ Start with `paper-pipeline` if you are unsure which skill to use.
 
 | Skill | What it does |
 |---|---|
-| [`deep-research`](skills/deep-research/SKILL.md) | Runs a deep, survey-grade literature investigation on a research topic: freezes research questions, searches from multiple adversarial... |
 | [`sr-screener`](skills/sr-screener/SKILL.md) | Screens bibliographic records against pre-specified eligibility criteria for systematic, scoping, and rapid reviews: confirms a protocol... |
 
 ## 3. Paper planning
@@ -44,7 +43,6 @@ Start with `paper-pipeline` if you are unsure which skill to use.
 
 | Skill | What it does |
 |---|---|
-| [`figure-designer`](skills/figure-designer/SKILL.md) | Advises on the design of the three core figures in a technical paper: the Motivated Example (Figure 1), the Solution Overview... |
 
 ## 6. Polish and revision
 
@@ -57,7 +55,6 @@ Start with `paper-pipeline` if you are unsure which skill to use.
 | Skill | What it does |
 |---|---|
 | [`integrity-audit`](skills/integrity-audit/SKILL.md) | Audits whether a paper's claims are actually supported: each cited claim against the cited source, each result claim against the author's... |
-| [`pre-submission-reviewer`](skills/pre-submission-reviewer/SKILL.md) | Runs a pre-submission review of a technical paper across five dimensions: macro logic, writing details, English grammar, LaTeX formatting... |
 | [`review-simulator`](skills/review-simulator/SKILL.md) | Simulates peer review of a manuscript with two to four mutually blind reviewer lenses, an evidence-anchored concern ledger, a separate... |
 | [`stats-audit`](skills/stats-audit/SKILL.md) | Audits statistical reporting in a manuscript: what n counts, replication, what error bars and plus-minus values mean, test choice, multiple... |
 

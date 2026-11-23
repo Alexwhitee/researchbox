@@ -54,8 +54,12 @@ def digest(value: dict[str, Any]) -> str:
 
 
 def no_symlinks(path: Path) -> None:
-    if any(part.is_symlink() for part in (path, *path.parents)):
-        raise JobError("unsafe_job_path", "Job control files must not be accessed through symlinks.")
+    for part in (path, *path.parents):
+        if part.is_symlink():
+            # macOS exposes its system and temporary directories through fixed root aliases.
+            if sys.platform == "darwin" and str(part) in ("/tmp", "/var") and part.readlink() == Path(f"private/{part.name}"):
+                continue
+            raise JobError("unsafe_job_path", "Job control files must not be accessed through symlinks.")
 
 
 def read_object(path: Path) -> dict[str, Any]:

@@ -29,7 +29,7 @@
 ## 目录约定与分工
 
 - 本技能自带脚本，位于本技能目录的 `scripts/`（下文以 `<skill_dir>` 指本技能所在目录）；论文目录默认 `论文章节/`，流程图默认保存到 `论文章节/figures/flows/<slug>.svg`。你的项目目录不同时，以实际路径为准，并在输出前声明。
-- 要的是图的**设计建议**（动机图、总览图、实验结果图怎么画）→ 用 `figure-designer`；要把**已有的图片**重建成可编辑 Draw.io → 见 references/drawio-reconstruction.md。本技能只负责把「节点 + 连线」转成规整的 SVG/PDF。
+- 要的是图的**设计建议**（动机图、总览图、实验结果图怎么画）→ 用 `presentation-pipeline`（图件设计模式）；要把**已有的图片**重建成可编辑 Draw.io → 见 references/drawio-reconstruction.md。本技能只负责把「节点 + 连线」转成规整的 SVG/PDF。
 - 要嵌进 LaTeX 的精确可编辑结构图（TikZ），或汇报用的可拖拽技术路线图（draw.io）→ 见 `presentation-pipeline` 选工具。
 - 为生成的流程图撰写正文中的描述 → 用 `thesis-polish-zh`；LaTeX 编译与图表版式检查 → 用 `latex-thesis-zh`。
 

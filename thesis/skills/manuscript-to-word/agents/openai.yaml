@@ -1,0 +1,4 @@
+interface:
+  display_name: "Manuscript To Word"
+  short_description: "Compile academic Markdown to a journal or school Word document with native equations, captions..."
+  default_prompt: "Use $manuscript-to-word on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

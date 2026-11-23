@@ -35,3 +35,25 @@
 - `LICENSES.md`、`UPSTREAM.md`、`SELFUSE.md`、各 `PROVENANCE.md` 里的旧名字是来源登记，保留原样，按本表对照。
 - 12 个 Supervisor-Skills 上游 skill 中，`benchmark-paper-template`、`drawio-reconstruction`、`idea-evaluator`、`intro-drafter`、`rebuttal-guidance`、`vibe-research-workflow` 在本地已不是独立目录；`scripts/upstream_diff.py` 会报 "not present locally" 或 "local only"，同步上游时按本表找到对应的 `references/` 文件手工合并。
 - 自带测试：`latex-thesis-zh`（1118 通过、7 跳过）、`citation-checker`（62）、`experiment-run`（13，含训练模式）、`beamer-talk`（253 通过、6 跳过，含原 `academic-defense-beamer` 的测试）等与精简前一致；`beamer-talk` 的入口测试改为读 `references/academic-defense-beamer.md`，`latex-thesis-zh` 的一个测试改指向新位置。
+
+## 从 66 个入口精简到 49 个
+
+本轮移出了 `experiment-log`、`image-to-pptx`、`journal-citation-search`、`literature-digest`、`literature-discovery`、`social-science-research`。
+
+11 项能力继续随所属技能安装。模式目录保留原有工作流、来源、脚本、资产与测试。
+
+| 原入口 | 现在的入口 | 工作流 |
+| --- | --- | --- |
+| `paper-card` | `paper-deep-reader` | [模式入口](../research/skills/paper-deep-reader/references/paper-card/workflow.md) |
+| `reference-metadata-audit` | `citation-checker` | [模式入口](../research/skills/citation-checker/references/reference-metadata-audit/workflow.md) |
+| `data-availability` | `submission-package` | [模式入口](../paper/skills/submission-package/references/data-availability/workflow.md) |
+| `journal-figures` | `data-plotting` | [模式入口](../presentation/skills/data-plotting/references/journal-figures/workflow.md) |
+| `deep-research` | `literature-review-zh` | [模式入口](../research/skills/literature-review-zh/references/deep-research/workflow.md) |
+| `figure-designer` | `presentation-pipeline` | [模式入口](../presentation/skills/presentation-pipeline/references/figure-designer/workflow.md) |
+| `pre-submission-reviewer` | `review-simulator` | [模式入口](../paper/skills/review-simulator/references/pre-submission-reviewer/workflow.md) |
+| `chapter-structure-refactor` | `thesis-polish-zh` | [模式入口](../thesis/skills/thesis-polish-zh/references/chapter-structure-refactor/workflow.md) |
+| `setting-up-reproducible-analysis` | `experiment-run` | [模式入口](../research/skills/experiment-run/references/setting-up-reproducible-analysis/workflow.md) |
+| `investigating-anomalous-results` | `safe-debug` | [模式入口](../research/skills/safe-debug/references/investigating-anomalous-results/workflow.md) |
+| `venue-evidence-audit` | `experiment-plan` | [模式入口](../research/skills/experiment-plan/references/venue-evidence-audit/workflow.md) |
+
+DeepXiv 在现有检索与综述技能下提供按需模式。官方 SDK 用于补充搜索和分节阅读，增强版通过已有证据缓存接入。正式引用回到原文或出版来源核验。

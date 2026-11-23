@@ -1,4 +1,0 @@
-interface:
-  display_name: "Chapter Structure Refactor"
-  short_description: "整章/连贯多节的结构重构：分析章节意图与逻辑主线，重排素材、重写论证链条，输出学术级整章改写。"
-  default_prompt: "Use $chapter-structure-refactor on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

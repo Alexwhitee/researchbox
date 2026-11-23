@@ -27,13 +27,17 @@ metadata:
 
 ## When NOT to use
 
-- 综述级的调研与综合：用 `deep-research`（本技能只负责“找到并核实”）。
+- 综述级的调研与综合：用 `literature-review-zh`（深度调研模式）（本技能只负责“找到并核实”）。
 - 核查一份**已经写好**的 `.bib`/参考文献列表：用 `citation-checker`（逐条多源核对，列冲突类型）。
 - 核对正文论断是否真被所引文献支持：用 `integrity-audit`；本技能的模式 C 只回答“有没有文献可能支撑”。
 - 学位论文的 BibTeX/Zotero 管理、`\cite` 插入：用 `thesis-literature`。
 - 精读单篇论文：用 `paper-deep-reader`。撰写综述正文：用 `literature-review-zh`。
 - 正式系统综述的双盲筛选与 PRISMA：用 `sr-screener`。
 - 概念解释（“X 是什么”）：直接回答，不检索。
+
+已经定位到文献、需要取得可授权访问的全文时，用 `literature-download`。
+
+明确点名 DeepXiv、需要从 arXiv 补候选或按论文实验章节做 baseline 比较时，读 [DeepXiv 补检索模式](references/deepxiv.md)。使用已配置的令牌，保留检索结果作为候选，再走去重与来源核验。
 
 ## 先决条件与降级
 

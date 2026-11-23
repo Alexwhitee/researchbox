@@ -42,11 +42,11 @@ trusting a subagent's output.
 
 ## When NOT to use
 
-- The result is surprising, impossible, or a pipeline failed: stop and use `investigating-anomalous-results`
+- The result is surprising, impossible, or a pipeline failed: stop and use `safe-debug` (abnormal result mode)
   first, then come back here to verify the resolution.
 - Judging which claims a verified set of results supports: `result-to-claim`.
 - Checking that an evaluation is honest and fair: the audit procedure in `SKILL.md`.
-- Setting up the environment so a rerun is possible: `setting-up-reproducible-analysis`.
+- Setting up the environment so a rerun is possible: `experiment-run` (reproducible setup mode).
 - Reporting rules for tests and intervals: `stats-audit`.
 
 ## The gate function

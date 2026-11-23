@@ -20,7 +20,7 @@ and the skill that produces the missing input.
 If missing, ask for it; there is no upstream skill.
 
 **Literature.** Gate: research questions the author has frozen. If the user only
-has a topic, `deep-research` freezes the questions itself as its first step, so
+has a topic, `literature-review-zh` (deep research mode) freezes the questions itself as its first step, so
 this gate passes with a topic plus the author's confirmation.
 
 **Plan the paper.** Gate: an idea that survived `research-idea`, plus results or
@@ -34,7 +34,7 @@ override if the author proceeds. Sections that report no new result (background,
 wait for it.
 
 **Survey paper.** Gate: scope and readership. Searching is delegated to
-`deep-research`, bibliography auditing to `citation-checker`.
+`literature-review-zh` (deep research mode), bibliography auditing to `citation-checker`.
 
 **Introduction.** Gate: the filled thinking template from the planning stage.
 Without it, `paper-writer` has no verified claims to organise.

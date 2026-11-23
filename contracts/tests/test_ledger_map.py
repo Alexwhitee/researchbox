@@ -220,8 +220,15 @@ class GateCmd(Base):
 
     def test_partial_without_revision_says_write_nothing(self):
         led = self.ledger([claim_row("C1", "partial", self.tmp, revision=""), claim_row("C2", "yes", self.tmp), claim_row("C3", "yes", self.tmp)])
-        _, out, _ = run("gate", self.contract(), led)
+        code, out, _ = run("gate", self.contract(), led)
+        self.assertEqual(code, 1)
         self.assertIn("write nothing", out)
+
+    def test_duplicate_claim_cannot_overwrite_blocked_row(self):
+        led = self.ledger([claim_row("C1", "no", self.tmp), claim_row("C1", "yes", self.tmp)])
+        code, _, err = run("gate", self.contract(), led)
+        self.assertEqual(code, 2)
+        self.assertIn("duplicate claim_id C1", err)
 
     def test_orphan_ledger_row_warns(self):
         led = self.ledger([claim_row(c, "yes", self.tmp) for c in ("C1", "C2", "C3", "C9")])
@@ -242,6 +249,13 @@ class CheckLinks(Base):
     def test_supported_sentence_over_partial_claim_is_error(self):
         ms = self.ms([ms_row("C001", "supported")])
         code, out, _ = run("check-links", ms, self.links([("C001", "C2")]), self.ledger3())
+        self.assertEqual(code, 1)
+        self.assertIn("exceeds the ceiling", out)
+
+    def test_partial_without_revision_blocks_linked_claim(self):
+        ms = self.ms([ms_row("C001", "partial")])
+        led = self.ledger([claim_row("C1", "partial", self.tmp, revision="")])
+        code, out, _ = run("check-links", ms, self.links([("C001", "C1")]), led)
         self.assertEqual(code, 1)
         self.assertIn("exceeds the ceiling", out)
 

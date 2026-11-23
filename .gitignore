@@ -21,3 +21,9 @@ __pycache__/
 
 # 上游 Supervisor-Skills 的拷贝放在仓库外（见 docs/UPSTREAM.md），万一误放进来也不入库
 /Supervisor-Skills/
+
+# Site outputs and local tooling
+/site/dist/
+/.wrangler/
+/.venv/
+/.playwright-cli/

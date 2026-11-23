@@ -42,10 +42,10 @@ Pre-claim gate (`references/verifying-results-before-claiming.md`): before anyon
 - Deciding what claims the results support, and what evidence is still missing: `result-to-claim`.
 - Error bars, tests, multiple comparisons and how statistics are written up: `stats-audit`.
 - A result that is surprising or impossible and needs a root cause before anything is touched:
-  `investigating-anomalous-results`.
+  `safe-debug` (abnormal result mode).
 - A single run crashed or a traceback needs reading: `safe-debug`.
 - Which experiments to run next: `experiment-plan`.
-- Venue-specific evidence expectations: `venue-evidence-audit`.
+- Venue-specific evidence expectations: `experiment-plan` (venue evidence mode).
 
 ## Core procedure
 

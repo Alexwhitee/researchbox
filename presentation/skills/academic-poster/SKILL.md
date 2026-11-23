@@ -24,8 +24,8 @@ metadata:
 ## When NOT to use
 
 - 做幻灯片：单篇论文用 `beamer-talk`，要套模板的 `.pptx` 用 `defense-pptx`，中文学位论文 XeLaTeX 工程用 `beamer-talk`。
-- 海报里要画新图：`data-plotting`（数据图）、`tikz-figures`、`drawio-figures`、`ai-figure-pipeline`，图型选择用 `figure-designer`。
-- 内容还没有论文可依据：先写论文或综述（`paper-writer`、`literature-review-zh`、`deep-research`）。
+- 海报里要画新图：`data-plotting`（数据图）、`tikz-figures`、`drawio-figures`、`ai-figure-pipeline`，图型选择用 `presentation-pipeline`（图件设计模式）。
+- 内容还没有论文可依据：先写论文或综述（`paper-writer`、`literature-review-zh`、`literature-review-zh`（深度调研模式））。
 
 ## Core procedure
 

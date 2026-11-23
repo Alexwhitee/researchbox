@@ -34,9 +34,9 @@ are good. A claim is never rounded up: `partial` stays `partial`.
 
 - Checking that the results themselves are real, fair and honestly evaluated: `result-audit` (run it first;
   this gate consumes its integrity status).
-- A result that is surprising or impossible: `investigating-anomalous-results` before any verdict.
+- A result that is surprising or impossible: `safe-debug` (abnormal result mode) before any verdict.
 - Whether the manuscript's wording and abstract match results already written: `integrity-audit`.
-- What a given venue expects to see: `venue-evidence-audit`.
+- What a given venue expects to see: `experiment-plan` (venue evidence mode).
 - Designing the experiments that fill a gap: `experiment-plan`.
 - Reporting statistics in the paper: `stats-audit`.
 
@@ -69,7 +69,7 @@ are good. A claim is never rounded up: `partial` stays `partial`.
    with the author whether to pivot. `partial`: narrow the working claim to what is supported, design
    the supplement (`experiment-plan`), rerun this gate after. `yes`: record the claim; if ablations are
    missing go to `experiment-plan` in ablation mode; if evidence is complete, writing can start
-   (`paper-writer`) and venue gaps can be checked (`venue-evidence-audit`).
+   (`paper-writer`) and venue gaps can be checked (`experiment-plan` (venue evidence mode)).
 
 ## Output
 

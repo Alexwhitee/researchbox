@@ -1,25 +1,22 @@
 # Skills of sibling projects; skills here may route to them by name.
 # paper
 tech-paper-template
-deep-research
-figure-designer
+literature-review-zh
 research-idea
 integrity-audit
 paper-writer
 latex-toolkit
 paper-pipeline
 paper-polish
-pre-submission-reviewer
+review-simulator
 rebuttal-writer
 citation-checker
-review-simulator
 sr-screener
 stats-audit
 submission-package
 survey-paper-writer
 venue-compliance
 # thesis
-chapter-structure-refactor
 thesis-polish-zh
 latex-thesis-zh
 paper-format-agent
@@ -29,18 +26,14 @@ thesis-reviewer
 # research
 experiment-pipeline
 literature-search
-literature-review-zh
 paper-deep-reader
 experiment-plan
 experiment-run
 experiment-queue
 result-audit
 result-to-claim
-venue-evidence-audit
-investigating-anomalous-results
-setting-up-reproducible-analysis
-paper-reproduction
 safe-debug
+paper-reproduction
 research-explore
 # router: top-level entry that picks the chain
 research-router

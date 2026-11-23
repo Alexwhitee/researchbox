@@ -39,18 +39,19 @@ metadata:
 
 | 步骤 | A 本地无 GPU | B 服务器 GPU | 入口条件 |
 |---|---|---|---|
+| 获取论文全文 | `literature-download` | 同左 | DOI、题名或出版社链接 |
 | 复现基线 | `paper-reproduction` | `paper-reproduction`，再 `experiment-run` | 论文或仓库地址 |
 | 规划实验 | `experiment-plan` | `experiment-plan` | 论文合同的论断表（C1..Cn），或 claim 清单、研究方案 |
 | 小规模探索 | `research-explore`（需作者明确授权） | 同左 | 已选定任务、数据、评测 |
-| 搭环境、固定种子 | `setting-up-reproducible-analysis` | 同左 | 已批准的实验卡 |
+| 搭环境、固定种子 | `experiment-run`（可复现环境模式） | 同左 | 已批准的实验卡 |
 | 执行 | `experiment-run` | `experiment-run`（训练启动用它的训练模式） | 已批准的实验卡 |
 | 多配置排队与监控 | 不需要 | `experiment-queue` | SSH 与服务器配置由作者自备 |
-| 运行异常 | `investigating-anomalous-results`、`safe-debug` | 同左 | 报错或异常指标 |
+| 运行异常或指标不可信 | `safe-debug`（故障或异常结果模式） | 同左 | 报错或异常指标 |
 | 结果审计 | `result-audit` | `result-audit` | 原始日志与指标 |
 | 声称前检查 | `result-audit`（声称前闸门） | 同左 | 要写进正文的结论 |
 | 判断结论与补消融 | `result-to-claim` | 同左 | 通过审计的结果 |
 | 统计报告 | `stats-audit` | 同左 | 结果表与实验协议 |
-| 投稿前证据缺口 | `venue-evidence-audit` | 同左 | 目标 venue 与现有证据 |
+| 投稿前证据缺口 | `experiment-plan`（目标 venue 证据缺口模式） | 同左 | 目标 venue 与现有证据 |
 | 交接写作 | `paper-pipeline`（英文论文）或 `thesis-pipeline`（中文学位论文） | 同左 | 通过 `claim_ledger.py validate` 的论断账本；写作链只读，不改判定 |
 
 See: references/combos.md

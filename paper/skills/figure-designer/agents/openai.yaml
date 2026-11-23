@@ -1,4 +1,0 @@
-interface:
-  display_name: "Figure Designer"
-  short_description: "Advises on the design of the three core figures in a technical paper: the Motivated Example (Figure..."
-  default_prompt: "Use $figure-designer on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

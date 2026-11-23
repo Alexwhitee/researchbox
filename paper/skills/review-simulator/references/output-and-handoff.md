@@ -144,7 +144,7 @@ reviewers' mindsets are read from their actual text in `rebuttal-writer`.
 For each open concern the author chooses to act on, the resolution test is the
 acceptance criterion for the edit: after the change, re-read the relevant text and
 confirm the test holds before marking the concern `closed`. Route the edits to
-`paper-writer` or `paper-polish` for prose, `figure-designer` for figures,
+`paper-writer` or `paper-polish` for prose, `presentation-pipeline` (figure design mode) for figures,
 `citation-checker` for citations, `stats-audit` for statistical reporting, and
 `venue-compliance` for the compliance status. Edits that change a scientific claim
 belong to the author; flag them, do not apply them silently.

@@ -6,7 +6,8 @@ description: >-
   config, seed, environment, logs, metrics and hashes. Use when the user says implement the
   experiments, run this experiment, deploy the plan to the GPU, 实现实验, 跑实验, 从计划到跑实验,
   or has an approved experiment plan or card ready to execute. Also covers conservative
-  training runs: startup check, short run, full kickoff or resume, with bundles under train_outputs.
+  training runs and reproducible setup: startup check, short run, full kickoff or resume, isolation,
+  pinned dependencies, seeds and raw data hashes. Also use for 可复现环境 or 固定随机种子.
 metadata:
   stage: run
 ---
@@ -32,11 +33,14 @@ means. Execution facts go to `result-audit`; claim judgement goes to `result-to-
 - No plan or card yet, or changing the experiment design: `experiment-plan`.
 - 10 or more jobs, multi-seed grids, phase chains, OOM retry, watching a queue: `experiment-queue`.
 - Reproducing a paper's repository from its README: `paper-reproduction`.
-- A traceback or an impossible-looking number: `safe-debug`, `investigating-anomalous-results`.
+- A traceback or an impossible-looking number: `safe-debug` (runtime failure or abnormal result mode).
 - Judging validity or what a result supports: `result-audit`, `result-to-claim`.
-- Fixing the environment and seeds before starting: `setting-up-reproducible-analysis`.
 
 ## Core procedure
+
+For an isolated, reproducible environment or a pre-run seed and data check, use
+[reproducible setup mode](references/setting-up-reproducible-analysis/workflow.md).
+When moving on to an actual run, follow the approved experiment-card procedure below.
 
 1. **Read the card and check it is runnable.** It must be approved and state: purpose, datasets and split, compared
    systems, metrics, seed protocol, budget, success and rejection criteria, stop condition. Refuse and name the

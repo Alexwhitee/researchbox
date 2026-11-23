@@ -53,7 +53,7 @@ metadata:
 | 系统综述 / 范围综述的纳入排除、双人筛选、PRISMA 计数 | `sr-screener`（本技能只负责把题录合并去重后交给它） |
 | 整本 `.bib` 与 Crossref / arXiv 逐条核对、查伪造引用、编译前 bib 体检 | `citation-checker` |
 | 被引文献是否真的支持正文这句话 | `integrity-audit`（逐句判定并留证据摘录）；对综述句子从 `.tex` 快速筛查用 `citation-checker` |
-| 联网检索、建可审计文献池、核验每条候选文献 | `literature-search`（含中文来源）；英文综述级调研报告用 `deep-research` |
+| 联网检索、建可审计文献池、核验每条候选文献 | `literature-search`（含中文来源）；英文综述级调研报告用 `literature-review-zh`（深度调研模式） |
 | 用联网得到的候选池打分、规划子主题并写综述正文、综述查新 | `literature-review-zh`（本技能的模式 3 针对作者本地库里的条目与笔记） |
 | 文献综述章的段落结构、递进逻辑、国标格式终检、中文去 AI 味 | `latex-thesis-zh` |
 | 段落级润色与术语统一 | `thesis-polish-zh` |

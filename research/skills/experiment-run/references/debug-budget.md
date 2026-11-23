@@ -24,7 +24,7 @@ Read the traceback, stderr and log first. Then classify:
 | ImportError | install the missing package into the project environment (virtual environment, not global) |
 | FileNotFoundError | fix the path or fetch the data the card names |
 | CUDA error | check GPU visibility and driver; smaller model |
-| NaN or divergence | lower the learning rate, check preprocessing; if the cause is unclear, `investigating-anomalous-results` |
+| NaN or divergence | lower the learning rate, check preprocessing; if the cause is unclear, `safe-debug` (abnormal result mode) |
 
 Never give up on the first failure: most crashes are mechanical. But a failure whose cause you cannot establish goes
 to the plan owner, not into another blind patch.

@@ -5,7 +5,7 @@ description: >-
   readable from zero background yet technically deep: six fixed parts, terms explained on first use, a minimal worked
   example, every key figure and table shown and interpreted, claim-evidence strength judged. Also runs a guided
   conversational reading that starts from fuzzy keywords. Use when the user supplies a PDF, URL, DOI, arXiv id, title
-  or full text and asks for 论文解读, 精读, 讲清楚, 逐图表解读, 公式和实验讲解, 引导式阅读, 值不值得读. Not for
+  or full text and asks for 论文解读, 精读, 论文精读卡, 逐图表解读, 公式和实验讲解, 引导式阅读, 值不值得读. Not for
   line-by-line translation or multi-paper surveys.
 metadata:
   stage: reading
@@ -13,10 +13,14 @@ metadata:
 
 # Paper Deep Reader
 
+## 概述
+
+从一篇论文的原始证据重建作者的推理，产出可核查的图文精读。
+
 ## 适用与不适用
 
 - 适用：单篇论文的深度解读、关键图表讲解、公式与实验机制讲解、判断一篇论文是否值得复现或引用。
-- 不适用：多篇论文综述或文献调研，用 `literature-review-zh`（中文）或 `deep-research`（英文综述级报告）；检索候选论文，用 `literature-search`；正文引用与被引文献是否吻合，用 `citation-checker`；复现论文代码，用 `paper-reproduction`；审稿式评估自己的稿子，用 `review-simulator`。
+- 不适用：多篇论文综述或文献调研，用 `literature-review-zh`；检索候选论文，用 `literature-search`；正文引用与被引文献是否吻合，用 `citation-checker`；复现论文代码，用 `paper-reproduction`；审稿式评估自己的稿子，用 `review-simulator`。
 - 依赖：`PyMuPDF`（见 `requirements.txt`；`pip install -r requirements.txt`，建议在虚拟环境中）。缺少时脚本会打印安装提示；无视觉能力时走 `--text-only`。
 
 把单篇论文写成一份真正能教会人的图文报告。默认报告必须同时满足两件事：
@@ -50,6 +54,7 @@ visual_mode: auto
 | `delivery` | 触发 | 交付要求 |
 |---|---|---|
 | `brief` | “快速看懂、速览、值不值得读” | 一屏主线；0–1 个最必要视觉对象；明确未完成完整深读 |
+| `card` | “论文精读卡、页码证据卡、可归档的单篇阅读笔记” | [证据卡模式](references/paper-card/workflow.md)，以可核查的来源标识、证据和局限为主 |
 | `explain` | “解读、精读、详细讲解、讲清楚”；**默认** | 完整六部分报告；解释全部承重机制、公式和所有关键图表 |
 | `audit` | “逐个编号图表、审稿、复现、完整证据审计” | 六部分报告 + 所需审计附录；附录覆盖全部编号对象或复现/审稿账本 |
 | `targeted` | 只问某个公式、图表、结论或步骤 | 直接回答局部问题，仍补必要术语、来源和边界 |
@@ -57,7 +62,7 @@ visual_mode: auto
 
 不要把“精读”自动压缩成摘要，也不要把“详细”误解为机械倾倒账本。`explain` 的长度由理解障碍和关键证据决定；压缩重复内容，不删背景桥梁、核心机制、关键图表或证据边界。
 
-没有论文或可定位标题时，只问一个问题，请用户提供 PDF、URL、DOI、预印本标识、标题或全文；用户只有模糊方向时转 `guided`。全文逐句翻译不在本 skill 范围；多论文综述转 `literature-review-zh` 或 `deep-research`。
+没有论文或可定位标题时，只问一个问题，请用户提供 PDF、URL、DOI、预印本标识、标题或全文；用户只有模糊方向时转 `guided`。全文分段对照翻译用 `bilingual-paper-reader`，需要尽量保留论文版式的中文 PDF 用 `paper-pdf-translation`，需要可归档的证据卡走 card 模式。多篇论文的综述转 `literature-review-zh`。
 
 ## 2. 按需加载参考材料
 
@@ -166,6 +171,8 @@ python <skill-dir>/scripts/extract_pdf_assets.py inventory \
 
 无视觉模式使用标题、正文引用、结构化来源、PDF 文字层或 OCR，保留 `visual_verification: not-performed`。关键对象仍要提供文本证据卡，但不得声称看到颜色、曲线、面板或布局，也不得嵌入未经外部核验的候选裁图。
 
+拆解论文的证据边界时，参考 [证据边界检查](references/evidence-boundary.md)，逐条区分作者的主张、直接证据和未报告的信息。
+
 ## 7. 按实验逻辑判断证据
 
 不要逐实验流水账。先重建作者的验证链：每个实验回答哪个问题，前一个实验留下什么疑问，后一个实验如何排除替代解释。
@@ -220,7 +227,7 @@ python <skill-dir>/scripts/validate_report.py OUTPUT/report.md \
 
 按实际模式替换 `--mode`；无视觉模式增加 `--text-only`。聊天回答或明确缩减的交付可使用 `--allow-missing-manifest --allow-missing-source-map`，但仍要人工执行可理解性与图文邻接检查。
 
-## 完成标准
+## 边界与完成标准
 
 - 六部分齐全，且一句话总结中文不超过 50 字；
 - 零背景读者能说清问题、必要术语和方法主线；博士读者能复核关键机制、公式、实验和边界；

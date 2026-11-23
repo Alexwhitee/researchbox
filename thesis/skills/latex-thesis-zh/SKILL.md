@@ -62,7 +62,7 @@ allowed-tools: Read, Glob, Grep, Write, Edit, Bash(python *)
 - 正文编辑只有 DOCX/PDF、没有 LaTeX 源文件；纯文献调研；从零写一篇学位论文。评阅回复例外：只有 PDF/TXT/MD 评阅书也可 intake，论文相关检查标为 skipped。
 - Beamer 答辩或预答辩幻灯片（用 `beamer-talk`）；期刊或会议审稿回复信（rebuttal letter）
 - 学位论文多维度评审、评分或送审前门控检查（用 `thesis-reviewer`）；期刊/会议论文的模拟审稿用 `review-simulator`
-- Markdown 或粘贴的草稿段落的润色与人味化（用 `thesis-polish-zh`）；整章结构重做（用 `chapter-structure-refactor`）；作者本地文献库的检索与批量插入 `\cite{}`（用 `thesis-literature`）。同一段文字既在 `.tex` 工程里又要润色时，用本 skill 的 `polish`、`expression`、`deai`，因为它们带行号定位并核对润色前后的漂移。
+- Markdown 或粘贴的草稿段落的润色与人味化（用 `thesis-polish-zh`）；整章结构重做（用 `thesis-polish-zh`（整章结构模式））；作者本地文献库的检索与批量插入 `\cite{}`（用 `thesis-literature`）。同一段文字既在 `.tex` 工程里又要润色时，用本 skill 的 `polish`、`expression`、`deai`，因为它们带行号定位并核对润色前后的漂移。
 
 ## Module Router
 

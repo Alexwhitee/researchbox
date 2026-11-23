@@ -4,10 +4,9 @@ description: >-
   Writes a Chinese literature review or related-work section from an audited candidate pool, scoring papers for
   relevance, planning 3 to 7 sub-topics, drafting argument-style prose with verified citations, and checking structure
   with scripts; also runs a research-gap mode that finds knowledge, method, contradiction, transfer and scale gaps
-  across a set of papers, and a novelty-check mode. Use when the user asks for 文献综述, 系统综述, 相关工作,
-  related work, 文献调研, 研究现状, 研究空白, 综述查新, 综述提纲. Not for searching papers, English survey-grade
-  reports, one-paper close reading, or writing the 文献综述 chapter inside a Chinese LaTeX thesis from the author's own
-  library (use thesis-literature).
+  across a set of papers, a deep English research report, and a novelty-check mode. Use when the user asks
+  for 文献综述, 相关工作, 文献调研, 研究空白, 综述查新, 方向综述汇报, a cross-paper comparison table,
+  or importing a DeepXiv evidence cache. For a thesis literature chapter using a local library, use thesis-literature.
 metadata:
   stage: literature
 ---
@@ -23,7 +22,7 @@ metadata:
 - 适用：中文综述（期刊相关工作、学位论文文献综述章节、独立综述文章、立项依据）、研究现状梳理、研究空白识别、研究查新。
 - 不适用：
   - 检索候选论文、建立可审计的文献池：用 `literature-search`；本 skill 消费它的候选，不再重做检索与去重。
-  - 英文的综述级调研报告（多视角检索、逐条核验、MECE 综合）：用 `deep-research`；整篇英文综述论文的写作：用 `survey-paper-writer`。
+  - 整篇英文综述投稿稿件用 `survey-paper-writer`。
   - 学位论文的参考文献库维护、`\cite` 与 BibTeX 工作流：用 `thesis-literature`。
   - 单篇论文精读：用 `paper-deep-reader`。
   - 把研究空白凝练成可证伪的科学问题与假设：用 `research-idea`。
@@ -34,6 +33,9 @@ metadata:
 
 | 模式 | 何时 | 产出 |
 | --- | --- | --- |
+| 英文深度调研 | 要多视角检索、反方证据及逐条核验 | 依照 [深度调研模式](references/deep-research/workflow.md) 交付英文调研报告 |
+| 方向综述汇报 | 要比较多篇论文并做研究方向 PPT | 按研究问题、方法分类与实验条件生成 [证据比较表](references/deepxiv.md#方向综述与-ppt)，交给 `paper-to-pptx` |
+| DeepXiv 导入 | 有检索 JSON 或报告证据缓存 | [导入并核验候选](references/deepxiv.md)，保留来源记录，再选文 |
 | 综述（review） | 要一篇综述正文 | 摘要、引言、3–7 个主体主题、讨论、展望、结论 + `.bib` |
 | 研究空白（gap） | 要找“还有什么没做、哪里有矛盾” | 空白报告，见 `references/gap-mode.md` |
 | 查新（novelty-check） | 要判断某个想法或方向是否已被做过 | 强近邻、反方与边界证据、未确认项、证据深度；不写长篇正文 |

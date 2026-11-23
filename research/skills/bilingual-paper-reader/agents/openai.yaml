@@ -1,0 +1,4 @@
+interface:
+  display_name: "Bilingual Paper Reader"
+  short_description: "Build an aligned Chinese–English Markdown reader with original figures, tables, equations and a..."
+  default_prompt: "Use $bilingual-paper-reader on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

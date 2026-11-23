@@ -27,3 +27,7 @@ The six-part reading method, report template, lenses, quality checklist, both sc
 ## Tested
 
 16 unit tests pass; `--help` for both scripts; inventory run on a tiny generated PDF (found 2 captions, produced crops, manifest, ledger); validator rejects an incomplete report as intended. Not tested: a real multi-page paper, the text-only path on a scanned PDF.
+
+## nature-skills integration
+
+- Adapted [evidence-boundary.md](https://github.com/Yuan1z0825/nature-skills/blob/14ca69710cae192325395a380e9cdd4ae5d9d0c8/skills/nature-paper-xray/references/evidence-boundary.md) under the upstream Apache-2.0 license.

@@ -9,13 +9,13 @@
 
 ## 1. 组合 A：本地无 GPU
 
-顺序：`experiment-plan`（拆 claim、写实验卡，区分 P0 骨干实验与 backlog）→ `research-explore`（小子集试错，需授权）→ `setting-up-reproducible-analysis` → `experiment-run`（只按已批准的卡执行，保存日志、指标、运行清单）→ `result-audit`、`investigating-anomalous-results` → `result-audit` → `result-to-claim`（含补消融）→ `venue-evidence-audit`。
+顺序：`experiment-plan`（拆 claim、写实验卡，区分 P0 骨干实验与 backlog）→ `research-explore`（小子集试错，需授权）→ `experiment-run`（可复现环境模式） → `experiment-run`（只按已批准的卡执行，保存日志、指标、运行清单）→ `result-audit`、`safe-debug`（异常结果模式） → `result-audit` → `result-to-claim`（含补消融）→ `experiment-plan`（目标 venue 证据缺口模式）。
 
 本地场景不需要 SSH 或 GPU 调度，`experiment-queue` 可跳过。跨模型评审若不可用，按各 skill 的说明改为自查并披露。
 
 ## 2. 组合 B：服务器 GPU
 
-顺序：`experiment-plan` → `experiment-run`（部署与首批结果；训练模式：保守启动、启动验证、短跑、完整训练，可恢复）→ `experiment-queue`（多 seed、网格，OOM 重试，监控）→ `investigating-anomalous-results`（不收敛、复现失败）→ `result-audit` → `result-to-claim` → `stats-audit`（统计报告）→ `paper-reproduction`（复现基线，按需）。
+顺序：`experiment-plan` → `experiment-run`（部署与首批结果；训练模式：保守启动、启动验证、短跑、完整训练，可恢复）→ `experiment-queue`（多 seed、网格，OOM 重试，监控）→ `safe-debug`（异常结果模式）（不收敛、复现失败）→ `result-audit` → `result-to-claim` → `stats-audit`（统计报告）→ `paper-reproduction`（复现基线，按需）。
 
 `experiment-queue` 依赖免密 SSH 和服务器上的会话管理工具，使用前先配置好；多配置、多 seed 的长任务交给它统一调度，不要手动逐个启动。
 

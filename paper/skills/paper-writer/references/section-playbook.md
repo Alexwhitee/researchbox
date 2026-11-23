@@ -52,9 +52,9 @@ or use `venue-compliance`, before applying any of them.
 - The user wants sentence-level language repair. Use `paper-polish`; to verify
   that an edit changed no number or claim, use `paper-polish`.
 - The user wants a scored reviewer-style audit of the whole paper. Use
-  `pre-submission-reviewer` or `review-simulator`.
+  `review-simulator` (manuscript check mode) or `review-simulator`.
 - The user wants figure design (what to draw, which chart). Use
-  `figure-designer`; this skill covers only the caption text.
+  `presentation-pipeline` (figure design mode); this skill covers only the caption text.
 - The user wants statistics reporting checked. Use `stats-audit`.
 
 ## Core procedure

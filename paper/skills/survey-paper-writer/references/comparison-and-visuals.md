@@ -43,7 +43,7 @@ tree, a paper-by-category table, and one comparison on shared criteria.
 - Labels use the same category names as the text and tables.
 - Readable at print size and in grayscale; vector output where possible.
 - Plots: axes labelled with units, the data source and window in the caption.
-- For design advice on figure type and layout, use `figure-designer`; to rebuild a reference figure as editable source, use `drawio-figures`.
+- For design advice on figure type and layout, use `presentation-pipeline` (figure design mode); to rebuild a reference figure as editable source, use `drawio-figures`.
 
 ## 5. Sourcing and permission
 

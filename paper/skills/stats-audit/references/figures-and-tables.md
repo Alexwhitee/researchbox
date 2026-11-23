@@ -9,7 +9,7 @@
 5. Panel audit format
 
 Chart-type choice, colour, canvas sizing and axis honesty belong to
-`figure-designer`. This file covers only what a figure or table must state so
+`presentation-pipeline` (figure design mode). This file covers only what a figure or table must state so
 its statistics can be interpreted.
 
 ## 1. What every quantitative panel must state

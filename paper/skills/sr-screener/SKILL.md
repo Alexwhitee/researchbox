@@ -22,7 +22,7 @@ decisions, disagreements go to a third reviewer, nothing is ever decided by defa
 number in the PRISMA flow traces to a file. The AI reviewers are decision support; people own the
 final screening.
 
-It sits between `deep-research` (question, protocol, search) and the writing skills. Deterministic
+It sits between `literature-review-zh` (deep research mode) (question, protocol, search) and the writing skills. Deterministic
 steps are Python scripts in `scripts/` (Python 3.9 or later, standard library only; `openpyxl` is
 optional and gives an Excel log instead of CSV files). Judgement steps are blinded reviewer
 subagents run from generated prompt files.
@@ -37,7 +37,7 @@ subagents run from generated prompt files.
 ## When NOT to use
 
 - Formulating the question, search strategy, or running the whole review (search, synthesis,
-  risk of bias, meta-analysis): use `deep-research`.
+  risk of bias, meta-analysis): use `literature-review-zh` (deep research mode).
 - Writing the review manuscript: use `survey-paper-writer`, with this skill's corpus and methods
   draft as input.
 - Auditing the final reference list: use `citation-checker`.
@@ -159,7 +159,7 @@ See: references/quality-control.md
 | `TA_1_include.ris`, `TA_2_unclear.ris`, `TA_3_exclude.ris` | import into EndNote or Zotero |
 | `TA_prisma_counts.md` / `.json` | PRISMA 2020 numbers and a Mermaid flow diagram |
 | `TA_methods_selection.md` | methods paragraph and AI-use statement with `[TO COMPLETE]` slots |
-| `TA_literature_corpus.yaml` | advanced records, hand-off for `deep-research`, `paper-writer`, `survey-paper-writer` |
+| `TA_literature_corpus.yaml` | advanced records, hand-off for `literature-review-zh` (deep research mode), `paper-writer`, `survey-paper-writer` |
 
 Full-text runs use the prefix `FT_`. Protocol templates and the config reference are in
 `references/protocol-design.md`; the worked example is in `assets/examples/`.

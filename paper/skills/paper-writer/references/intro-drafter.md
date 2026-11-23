@@ -65,7 +65,7 @@ Details: references/evidence-discipline.md and references/prose-delivery.md
 - Benchmark papers: `tech-paper-template` (the flowchart differs).
 - Any non-Introduction section: the section procedure in `SKILL.md` and references/section-playbook.md.
 - Prose exists and needs polishing: `paper-polish`.
-- The user wants a submission-readiness verdict: `pre-submission-reviewer`.
+- The user wants a submission-readiness verdict: `review-simulator` (manuscript check mode).
 
 ## Pre-check: STEM or not
 

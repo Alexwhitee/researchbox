@@ -52,6 +52,6 @@ ask the author, delete the claim. Do not leave a bracketed tag in delivered text
 
 ## 5. Delegation
 
-Searching broadly and synthesizing evidence: `deep-research`.
+Searching broadly and synthesizing evidence: `literature-review-zh` (deep research mode).
 Auditing the finished bibliography for existence and metadata: `citation-checker`.
 Language-only edits after content is settled: `paper-polish`.

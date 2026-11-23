@@ -1,4 +1,0 @@
-interface:
-  display_name: "Deep Research"
-  short_description: "Runs a deep, survey-grade literature investigation on a research topic: freezes research questions..."
-  default_prompt: "Use $deep-research on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

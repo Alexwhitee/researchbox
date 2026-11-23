@@ -4,7 +4,7 @@ description: >-
   Routes figure, slide and poster work for a paper, thesis or talk to the one skill that fits,
   covering data plots, TikZ and Draw.io diagrams, AI-drawn schematics, Beamer talks, PPTX
   defense decks and posters, and checks the entry gate. Use when the user asks 怎么做汇报,
-  答辩PPT怎么做, 论文配图用什么, 图怎么画, 做海报, which tool for this figure, or is unsure which skill applies.
+  答辩PPT怎么做, 论文配图用什么, 动机图, 方案总览图, 论文图型与叙事, 做海报, which tool for this figure, or is unsure which skill applies.
 metadata:
   stage: workflow
 ---
@@ -24,7 +24,6 @@ metadata:
 
 - 已说出具体任务（“把这张图转成可编辑 Draw.io”）：直接用 `drawio-figures`。
 - 中文学位论文答辩且手上有 XeLaTeX 论文工程：直接用 `beamer-talk`。
-- 不知道该画什么图：先用 `figure-designer` 决定图型和叙事。
 - 不确定该进实验、英文论文、中文学位论文还是图与汇报：用 `research-router`。
 
 ## Core procedure
@@ -39,13 +38,16 @@ metadata:
 | 要做的 | 主 skill | 入口条件 |
 |---|---|---|
 | 实验结果图、统计图 | `data-plotting` | 作者的数据文件与要论证的结论 |
+| 投稿图、多面板图或 R 绘图 | `data-plotting`（期刊图模式） | 数据、待传达的结论与期刊要求 |
 | 复刻某论文图的风格（画自己的数据） | `data-plotting`（图片复刻模式） | 参考图与作者的数据 |
 | 架构图、流程图（嵌入 LaTeX） | `tikz-figures` | 结构描述 |
 | 独立的流程图 SVG 或 PDF（不嵌进 LaTeX 源码） | `drawio-figures`（SVG 流程图模式） | 节点清单或步骤 |
 | 技术路线图、汇报配图（可编辑） | `drawio-figures` | 结构描述；已有图片转 drawio 用它的图片重建模式 |
 | AI 绘制的示意图，再拆成可编辑 PPTX | `ai-figure-pipeline` | 仓库/论文/参考图；外发服务需作者同意 |
-| 要画什么图、图型与叙事 | `figure-designer` | 论文要论证的点 |
+| 要画什么图、图型与叙事 | [技术论文图件设计模式](references/figure-designer/workflow.md) | 论文要论证的点 |
 | 学术 Beamer 汇报（会议、开题）；中文学位论文 Beamer 答辩 | `beamer-talk`（单文件模式；XeLaTeX 论文工程用它的学位论文仓库模式） | 论文 PDF/Word/LaTeX，或 XeLaTeX 论文工程 |
+| 论文组会汇报与讲稿 | `paper-to-pptx` | 论文或阅读笔记、听众与时长 |
+| 多篇论文的方向综述 PPT | `paper-to-pptx`（多论文方向汇报） | 多篇论文或已核验的证据比较表、听众与时长 |
 | 要 `.pptx` 的答辩稿 | `defense-pptx` | 论文 PDF/LaTeX 与学校 PPTX 模板 |
 | 海报 | `academic-poster` | 论文与图表 |
 

@@ -22,7 +22,7 @@ were not available before, and open problems the evidence supports. This skill
 drives that genre from scope freeze to a built manuscript.
 
 It is not the search engine and not the citation auditor. Searching and
-evidence synthesis belong to `deep-research`; checking that references are
+evidence synthesis belong to `literature-review-zh` (deep research mode); checking that references are
 real belongs to `citation-checker`; building the LaTeX belongs to
 `latex-toolkit`. This skill owns the plan, the taxonomy, the notes discipline,
 the drafting of the survey's sections, and the final gate.
@@ -61,7 +61,7 @@ See: references/evidence-and-citations.md
 ## When NOT to use this skill
 
 - The user wants a literature investigation report with research questions
-  answered, not a manuscript: use `deep-research`.
+  answered, not a manuscript: use `literature-review-zh` (deep research mode).
 - The paper reports new methods or experiments: use `paper-writer`, planning
   with `tech-paper-template`; a benchmark paper uses its benchmark mode.
 - Only the Related Work section of another paper is needed: use `paper-writer`.
@@ -75,7 +75,7 @@ See: references/evidence-and-citations.md
 
 Collect topic, audience, venue and length, time window, and any must-cite
 works. Run a light discovery pass (10 to 20 anchor papers, existing surveys
-first) through `deep-research` or direct retrieval. Then write, in `plan.md`:
+first) through `literature-review-zh` (deep research mode) or direct retrieval. Then write, in `plan.md`:
 
 - the contribution claim, stated against the surveys that already exist;
 - research questions the survey will answer;
@@ -103,7 +103,7 @@ contract; add or split rows when scope grows, never do untracked work.
 
 ### Phase 3: search, screen, take notes
 
-Run the frozen queries through `deep-research` or the host's retrieval tools.
+Run the frozen queries through `literature-review-zh` (deep research mode) or the host's retrieval tools.
 Log every include and exclude decision with its reason in
 `notes/screening-log.csv`. For each kept paper write a note: contribution,
 taxonomy cell, evidence, stated limitations, why it will be cited. Add to

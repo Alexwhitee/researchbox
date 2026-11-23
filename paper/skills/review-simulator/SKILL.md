@@ -6,8 +6,8 @@ description: >-
   diagnostic score kept apart from confidence. Optional journal mode adds editor
   triage, a devil's-advocate seat and a simulated editorial decision; re-review
   checks a revision against the earlier ledger. Never predicts acceptance. Use
-  when the user asks for a mock review, referee report, editorial decision, or
-  re-check of a revised manuscript.
+  when asked for mock review, editorial triage, manuscript proofreading, a pre-submission
+  checklist for argument, language, LaTeX and figures, or re-review of a revision.
 license: CC-BY-NC-SA-4.0
 metadata:
   stage: review
@@ -52,10 +52,6 @@ Design commitments, each one a guard against a known failure of AI review:
 
 ## When NOT to use
 
-- The user wants a checklist-style proofreading and format sweep (macro-logic
-  chain, grammar, LaTeX, figure hygiene, banned wording, severity tags). Use
-  `pre-submission-reviewer`. That skill audits the writing against a fixed checklist;
-  this one simulates readers who judge the science, and does not do grammar or LaTeX.
 - The user wants template, anonymity, page-limit, or checklist-form checks. Use
   `venue-compliance`.
 - The user has actual reviews and wants a response plan. Use `rebuttal-writer`.
@@ -67,11 +63,12 @@ Design commitments, each one a guard against a known failure of AI review:
 
 ## Modes
 
-The core procedure below is the default conference-style panel. Three optional modes
-reuse its ledger, anchoring, and disclaimer rules.
+For a draft check or proofreading request, run the manuscript check and deliver prioritized findings.
+When the user requests a simulated reviewer perspective, use the panel procedure below.
 
 | Mode | Use | Depth |
 |---|---|---|
+| Manuscript check | A quick submission pass for argument, writing details, grammar, LaTeX and figures | [Manuscript checklist](references/pre-submission-reviewer/workflow.md) |
 | Journal | editor triage and journal-fit card, a devil's-advocate seat, a decision with reasons | See: references/journal-mode.md |
 | Re-review | verify a revision and response letter against the frozen first-round ledger; derive a decision | See: references/re-review.md |
 | Calibration | compare simulated verdicts and severities with known real outcomes | See: references/calibration.md |
@@ -161,6 +158,8 @@ See: references/output-and-handoff.md
   The decision is derived from the verdict table, not from the strength of the letter.
 - Calibration mode: keep real verdicts and real reviews away from every seat until the
   simulated reports are frozen; report raw counts with the target-set size.
+
+Once individual reports are frozen, use the [forensic consistency audit](references/forensic-consistency-audit.md) to reconcile numerical and textual claims before synthesis.
 
 ## Output
 

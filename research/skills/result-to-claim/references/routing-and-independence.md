@@ -11,7 +11,7 @@
 
 **`no`.** Record in the project notes what was tested, what failed, hypotheses for why, and constraints for
 future attempts (what not to try again). Decide with the author whether to pivot to another idea or try a
-different approach. If the result was unexpected rather than simply weak, run `investigating-anomalous-results`
+different approach. If the result was unexpected rather than simply weak, run `safe-debug` (abnormal result mode)
 before concluding anything about the idea.
 
 **`partial`.** Update the working claim to what is supported and record the gap. Design the supplement with
@@ -22,7 +22,7 @@ switching ideas instead of adding runs indefinitely.
 **`yes`.** Record the confirmed claim. If ablations are incomplete, hand off to `experiment-plan` in ablation
 mode. If the evidence is complete, writing can start (`paper-writer`), and the
 statistical reporting can be checked with `stats-audit`. Before submission, compare against venue
-expectations with `venue-evidence-audit`.
+expectations with `experiment-plan` (venue evidence mode).
 
 ## 2. Independent reader
 

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Research Proposal"
+  short_description: "Write, revise and check research proposals, opening reports and funding applications from source..."
+  default_prompt: "Use $research-proposal on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."

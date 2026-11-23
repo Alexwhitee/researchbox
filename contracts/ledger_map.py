@@ -46,12 +46,32 @@ def read_csv(path: str, required: list[str]) -> list[dict]:
     p = Path(path)
     if not p.is_file():
         raise DataError(f"no such file: {path}")
-    with p.open(encoding="utf-8", newline="") as fh:
+    with p.open(encoding="utf-8-sig", newline="") as fh:
         reader = csv.DictReader(fh)
-        missing = [c for c in required if c not in (reader.fieldnames or [])]
+        fields = reader.fieldnames or []
+        if len(set(fields)) != len(fields):
+            raise DataError(f"{path}: duplicate column names")
+        missing = [c for c in required if c not in fields]
         if missing:
             raise DataError(f"{path}: missing columns {', '.join(missing)}")
-        return list(reader)
+        rows = []
+        for row in reader:
+            if None in row or any(row[column] is None for column in required):
+                raise DataError(f"{path}:{reader.line_num}: wrong number of CSV cells")
+            rows.append(row)
+        return rows
+
+
+def index_ledger(path: str, required: list[str], id_pattern: re.Pattern) -> dict[str, dict]:
+    rows = {}
+    for row in read_csv(path, ["claim_id", *required]):
+        claim_id = row["claim_id"].strip()
+        if not id_pattern.fullmatch(claim_id):
+            raise DataError(f"{path}: invalid claim_id {claim_id!r}")
+        if claim_id in rows:
+            raise DataError(f"{path}: duplicate claim_id {claim_id}")
+        rows[claim_id] = row
+    return rows
 
 
 def split_row(line: str) -> list[str]:
@@ -150,10 +170,14 @@ def status_of(row: dict | None) -> tuple[str, str]:
     integrity = (row.get("integrity_status") or "").strip().lower()
     if integrity == "fail":
         return "blocked", "integrity_status is fail"
+    if integrity not in ("", "pass", "warn", "unavailable"):
+        return "blocked", f"unknown integrity_status {integrity!r}"
     key = verdict.lower()
     if key == "yes":
         return "open", ""
     if key == "partial":
+        if "revision" in row and is_placeholder(row["revision"] or ""):
+            return "blocked", "partial without narrower revision wording: write nothing until it has one"
         return "restricted", "write only what the ledger's revision column allows"
     if key == "no":
         return "blocked", "verdict is no"
@@ -164,7 +188,10 @@ def status_of(row: dict | None) -> tuple[str, str]:
 
 def cmd_gate(args) -> int:
     contract = parse_contract(args.contract)
-    ledger = {r["claim_id"].strip(): r for r in read_csv(args.ledger, ["claim_id", "verdict", "integrity_status", "revision"])}
+    errors, _ = validate_claims(contract)
+    if errors:
+        raise DataError(f"{args.contract}: {'; '.join(errors)}")
+    ledger = index_ledger(args.ledger, ["verdict", "integrity_status", "revision"], CLAIM_ID)
     contract_ids = [r["id"] for r in contract]
     worst = 0
     print(f"{'claim':<6}{'status':<12}note")
@@ -173,8 +200,7 @@ def cmd_gate(args) -> int:
         status, why = status_of(row)
         note = why
         if status == "restricted":
-            rev = (row.get("revision") or "").strip()
-            note = f"allowed wording: {rev}" if rev else "partial but no revision text in the ledger: write nothing until it has one"
+            note = f"allowed wording: {row['revision'].strip()}"
         print(f"{cid:<6}{status:<12}{note}")
         if status in ("blocked", "untested"):
             worst = 1
@@ -186,9 +212,9 @@ def cmd_gate(args) -> int:
 
 
 def cmd_check_links(args) -> int:
-    ms = {r["claim_id"].strip(): r for r in read_csv(args.ms_ledger, ["claim_id", "verdict", "high_impact", "text"])}
+    ms = index_ledger(args.ms_ledger, ["verdict", "high_impact", "text"], MS_ID)
     links = read_csv(args.links, ["ms_claim_id", "claim_ref"])
-    ledger = {r["claim_id"].strip(): r for r in read_csv(args.ledger, ["claim_id", "verdict", "integrity_status"])}
+    ledger = index_ledger(args.ledger, ["verdict", "integrity_status"], CLAIM_ID)
     errors, warns = [], []
 
     linked: dict[str, str] = {}
@@ -257,7 +283,7 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     try:
         return {"claims": cmd_claims, "gate": cmd_gate, "check-links": cmd_check_links}[args.cmd](args)
-    except DataError as exc:
+    except (DataError, OSError, UnicodeError, csv.Error) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 

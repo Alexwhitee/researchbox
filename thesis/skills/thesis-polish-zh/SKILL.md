@@ -4,8 +4,8 @@ description: >-
   中文学位论文段落级润色与人味化：学术润色、术语统一、公式规范、逻辑优化，以及降低模板化/AI 腔、改写得更自然，
   输出到草稿目录并附修改说明。Use when the user asks 润色这段、改写成学术段落、术语统一、降 AI 味、人味化、
   去模板化, 公式规范化, 符号一致性, 图片描述 for Chinese thesis prose (also works on English passages).
-  Meaning-changing edits are flagged, never silent. For English/LaTeX number and citation lock checks use paper-polish; for whole-chapter restructuring
-  use chapter-structure-refactor.
+  Covers 整章重构 and 多节论证重排 through a chapter structure mode. Meaning-changing edits are flagged.
+  For English/LaTeX number and citation lock checks use paper-polish.
 metadata:
   stage: write
 ---
@@ -40,7 +40,7 @@ metadata:
 
 | 需求 | 用哪个 |
 |---|---|
-| 整章逻辑与结构重做 | `chapter-structure-refactor` |
+| 整章逻辑与结构重做 | 下方的整章结构模式 |
 | 评审意见、语义精审、AI 痕迹审查报告 | `thesis-reviewer` |
 | 中文 `.tex` 工程的编译、GB/T 7714、章节写作规范、评阅意见回复 | `latex-thesis-zh` |
 | 英文或含 LaTeX 的文本：润色前后数字、引用、公式、断言强度的机检 | `paper-polish`（论文项目） |
@@ -56,7 +56,8 @@ metadata:
 | **格式化/润色** | 「润色这段」「改写成学术段落」「术语统一」「公式规范」 | 规范学术段落，保存为 `my-thesis/第X章_主题_年月日.md` |
 | **人味化** | 「降 AI 味」「人味化」「去 AI 痕迹」「改写得更自然」 | 工学/运筹风格改写，可选运行 ai_detector/text_analyzer，保存到 my-thesis |
 | **公式规范化** | 「公式规范化」「符号一致性检查」「全文符号统一」「公式风格转换」「算法对比描述」 | 读 `references/formula-normalizer.md`：规范 Markdown/LaTeX 公式写法，查全文符号一致，起草经典算法对比模板（LaTeX 公式编号、断行、编译层面的问题用 `latex-thesis-zh`） |
-| **图片描述** | 「图片描述」「插图叙述」「图表正文说明」「如何在正文中描述图」 | 读 `references/image-description.md`：把图写成与论点挂钩的正文叙述，图是证据、文字承载论证（画图本身用 `figure-designer` 或 `drawio-figures`） |
+| **整章结构** | 「整章重构」「多节结构重排」「方法章论证重写」 | [章节结构模式](references/chapter-structure-refactor/workflow.md)，明确章节职责和论证主线后再改写 |
+| **图片描述** | 「图片描述」「插图叙述」「图表正文说明」「如何在正文中描述图」 | 读 `references/image-description.md`：把图写成与论点挂钩的正文叙述，图是证据、文字承载论证（画图本身用 `presentation-pipeline`（图件设计模式） 或 `drawio-figures`） |
 
 根据用户表述选择模式（后两种模式的完整流程在各自的参考文件里）；未明确时，若用户给的是草稿段落且要求“润色/规范”，走格式化/润色；若强调“人味/自然/去 AI”，走人味化。
 

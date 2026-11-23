@@ -1,10 +1,12 @@
 # researchbox
 
+[项目网站 · 使用手册与技能目录](https://researchbox.pages.dev/)
+
 > 科研 skills：把实验证据一步步锻造成站得住的论断。
 
 一套面向计算机 / AI / LLM 方向研究生科研的 agent skills，供 Claude Code 与 Codex 使用：从读文献、复现、设计和跑实验，到判定实验结果能支撑什么结论，再到英文论文、中文学位论文、图表和答辩汇报。
 
-**仅自用，不对外发布。** 来源与许可证登记见 [LICENSES.md](./LICENSES.md)。
+技能集合按个人科研使用维护。来源与许可证登记见 [LICENSES.md](./LICENSES.md)，上手流程见 [使用手册](./docs/USER_GUIDE.md)。
 
 整套共 **49 个 skill、5 个 skill 包**，按"一条证据链 + 两条写作链 + 一个共享工具层 + 一个顶层入口"组织。不知道用哪个时，先说一句"用 `research-router`"，它只回答"现在该进哪条链"，再由那条链自己的入口继续分流。
 
@@ -63,21 +65,15 @@ AI 辅助科研的麻烦通常出在步骤之间：实验跑完了但没人审�
 
 约定的目录：Claude Code 为 `~/.claude/skills/<skill>/`，Codex 等支持共享目录的宿主为 `~/.agents/skills/<skill>/`。
 
-在仓库根目录，整套安装（Git Bash / macOS / Linux）：
+在仓库根目录执行，macOS、Linux 和 PowerShell 使用相同命令。
 
 ```bash
-for pack in router research paper thesis presentation; do
-  cp -r "$pack"/skills/* ~/.claude/skills/
-done
+python scripts/install.py --list
+python scripts/install.py --agent codex
+python scripts/install.py --agent claude
 ```
 
-PowerShell：
-
-```powershell
-foreach ($pack in 'router','research','paper','thesis','presentation') {
-  Copy-Item "$pack\skills\*" "$HOME\.claude\skills\" -Recurse -Force
-}
-```
+按实际使用的 Agent 选择一条安装命令。安装器创建目标目录，并保留已有同名技能。可重复传入 `--pack` 选择包，或用 `--skills-dir` 指定项目级目录。保留仓库副本，使用 `contracts/ledger_map.py` 和仓库级文档时从此处访问。
 
 只做英文论文时，装 `router`、`paper`、`research` 三个包，加 `presentation`（要图和汇报时）；只做学位论文，装 `router`、`thesis`、`research`、`presentation`。
 
@@ -141,47 +137,45 @@ foreach ($pack in 'router','research','paper','thesis','presentation') {
 | skill | 作用 |
 |---|---|
 | `experiment-pipeline` | 实验链入口，分本地无 GPU 与服务器 GPU 两种组合，按当前步骤路由 |
-| `literature-search` | 多源文献检索、可审计文献池、DOI 交叉核验、插入已核验的引用 |
-| `literature-review-zh` | 中文文献综述 / 相关工作，含研究空白与查新模式 |
-| `paper-deep-reader` | 单篇论文的可溯源精读报告，逐图表解读 |
+| `literature-search` | 多源文献检索、可审计文献池与 DOI 核验；按需用 DeepXiv 补检索和章节取证 |
+| `literature-review-zh` | 中文综述、英文深度调研、查新、证据比较表与 DeepXiv 缓存导入 |
+| `paper-deep-reader` | 单篇逐图表精读、速览、页码可追溯的证据卡 |
 | `research-idea` | 从文献证据到科学问题与可证伪假设；含**快评模式**（五维框架评估一个成型想法） |
-| `citation-checker` | 从 LaTeX / PDF 核查引用真实性、格式和语义支撑；含 **`.bib` 逐条审计**模式 |
-| `experiment-plan` | 以论断驱动的实验计划与实验卡（假设、基线、指标、种子、预算、停止条件） |
-| `experiment-run` | 执行已批准的实验卡并记录 run manifest；含**训练模式**（启动验证、短跑、完整训练、续训） |
+| `citation-checker` | LaTeX / PDF 引文、BibTeX 审计和题录逐字段核对 |
+| `experiment-plan` | 实验卡、基线、指标、种子与停止条件；可查目标会议的证据缺口 |
+| `experiment-run` | 执行已批实验卡，含可复现环境、训练模式和运行清单 |
 | `experiment-queue` | 在 GPU 服务器上批量实验的调度、OOM 重试与进度监控 |
-| `setting-up-reproducible-analysis` | 隔离环境、锁依赖、固定种子、原始数据校验和 |
 | `paper-reproduction` | README 优先的论文仓库复现，产出可审计证据包；含**只读仓库分析**模式 |
 | `research-explore` | 经作者明确授权的候选性探索（改进变体、短跑），不冒充复现 |
-| `safe-debug` | 报错、OOM、NaN 的保守诊断，先诊断后批准才改代码 |
-| `investigating-anomalous-results` | 结果太好、对不上、不收敛时的根因排查 |
+| `safe-debug` | 诊断报错、OOM、NaN 和异常结果，保留阶段级排查 |
 | `result-audit` | 审实验结果的来源、归一化、公平性与混杂；含**声称前闸门**（先重跑再下结论） |
 | `result-to-claim` | 逐条论断判定实验能支撑到什么程度，写出论断账本 |
-| `venue-evidence-audit` | 目标会议期望什么证据，对照项目现状列出缺口 |
+| `literature-download` | 通过开放获取、出版社或已授权的机构入口取得全文与补充资料 |
+| `bilingual-paper-reader` | 生成中英双语对照 Markdown，保留图表、公式和来源映射 |
+| `paper-pdf-translation` | 逐页翻译论文 PDF，生成尽量保留原版式的简体中文图片型 PDF |
 
-### P 英文论文链（`paper/`，16 个）
+### P 英文论文链（`paper/`，14 个）
 
 想法、论文合同、写作、回查、审稿、投稿、rebuttal。入口 `paper-pipeline`。其中 Supervisor-Skills 的一批 skill 是判断层。
 
 | skill | 作用 |
 |---|---|
 | `paper-pipeline` | 英文论文链入口，按阶段路由并执行阶段间交接门 |
-| `deep-research` | 综述级英文深度文献调研，证据优先的报告 |
 | `tech-paper-template` | 论文逻辑骨架的思考模板；含 **benchmark 论文模式** |
 | `paper-writer` | 从作者的材料起草各章；含**引言模式**与**各章节写作手册** |
 | `paper-polish` | 润色、校准语气、去 AI 腔、中译英；含**修订闸**（内容锁脚本与读者优先修订） |
-| `figure-designer` | 动机图、方案总览图、实验结果图三类核心图的设计建议 |
-| `pre-submission-reviewer` | 投稿前五维审查（宏观逻辑、写作细节、语法、LaTeX、图表） |
-| `review-simulator` | 模拟同行评审：多视角、证据锚定的疑点台账；含期刊模式与复审 |
+| `review-simulator` | 稿件快审、模拟同行评审、期刊模式和复审 |
 | `rebuttal-writer` | 审稿回复：**策略层**（按评审人心态定策略）加执行层（rebuttal 与逐条答复信） |
 | `integrity-audit` | 论断是否被引用与作者自己的证据支持；过度声称、文本复用、可复现声明 |
 | `stats-audit` | 统计报告审计：n、误差线、检验、多重比较、种子数、基准显著性 |
 | `venue-compliance` | 对照某一会议 / 期刊的投稿规则、匿名泄露与清单 |
-| `submission-package` | AI 使用声明、作者贡献、基金与利益冲突、数据与伦理声明、cover letter |
+| `submission-package` | 稿件附带声明、投稿信、数据与代码共享审计 |
 | `latex-toolkit` | LaTeX 编译诊断、安全编辑、arXiv 与 camera-ready 打包 |
 | `survey-paper-writer` | 综述 / 述评论文的规划、分类法与写作 |
 | `sr-screener` | 系统综述 / 范围综述的筛选（PRISMA 计数、双盲复核与仲裁） |
+| `paper-to-patent` | 从科研材料起草中文技术交底书和发明专利文档 |
 
-### T 中文学位论文链（`thesis/`，7 个）
+### T 中文学位论文链（`thesis/`，8 个）
 
 选题、章节、写作与润色、格式、评审、评阅意见回复、答辩。入口 `thesis-pipeline`。
 
@@ -189,26 +183,28 @@ foreach ($pack in 'router','research','paper','thesis','presentation') {
 |---|---|
 | `thesis-pipeline` | 学位论文链入口，按阶段路由 |
 | `thesis-literature` | 本地 `.bib` / Zotero 检索、去重合并、读文献写综述章、`\cite{}` 与 GB/T 7714 BibTeX |
-| `chapter-structure-refactor` | 整章结构重构，理顺逻辑主线 |
-| `thesis-polish-zh` | 段落级润色与人味化；含**公式规范化**与**图片描述**模式 |
+| `thesis-polish-zh` | 段落润色、公式与图片描述、整章结构重构 |
 | `latex-thesis-zh` | 中文 LaTeX 学位论文：编译诊断、GB/T 7714、学校规范终检、评阅意见回复 |
 | `paper-format-agent` | Word（`.docx`）论文的格式检查与修复，带内容指纹证明正文未被改动 |
 | `thesis-reviewer` | 盲审式宏观评审与语义精审（重复、术语冲突、跨章衔接） |
+| `research-proposal` | 开题报告、科研项目申请和研究计划撰写与审查 |
+| `manuscript-to-word` | Markdown 转 Word，生成原生公式、三线表、题注与文献样式 |
 
-### F 图与汇报层（`presentation/`，8 个）
+### F 图与汇报层（`presentation/`，9 个）
 
 数据图、示意图、幻灯片、海报，被 P、T 按需调用。入口 `presentation-pipeline`。
 
 | skill | 作用 |
 |---|---|
-| `presentation-pipeline` | 图、汇报、海报的入口，按需求选工具 |
-| `data-plotting` | 数据图：先剖析数据、选图型、拦截常见错误，再出期刊级 matplotlib；含**图片复刻**模式 |
+| `presentation-pipeline` | 图表与汇报的入口，包括动机图、总览图与结果图设计 |
+| `data-plotting` | 科研数据图、Python / R 期刊图、多面板布局和导出检查 |
 | `drawio-figures` | 可编辑的 draw.io 技术路线图 / 框架图；含**图片重建**与 **SVG 流程图**模式 |
 | `tikz-figures` | TikZ / LaTeX 配图，带模板库与静态检查 |
 | `ai-figure-pipeline` | AI 生成示意图：分析仓库、出图计划、渲染并视觉审计，再拆成可编辑 PPT |
 | `beamer-talk` | 学术 Beamer 幻灯片；含**学位论文仓库模式**（原答辩 Beamer，只读抽取论文并做忠实度检查） |
 | `defense-pptx` | 套学校 PPTX 模板的可编辑答辩稿 |
 | `academic-poster` | 学术海报：一句话论点、版面与文字预算、可编辑 PPTX |
+| `paper-to-pptx` | 单篇论文组会或多篇方向综述，保留图件、出处和讲稿备注 |
 
 <a id="flow"></a>
 
@@ -248,10 +244,10 @@ researchbox/
   LICENSES.md               来源与许可证登记
   .editorconfig  .gitattributes  .gitignore
   router/                   顶层入口包：research-router
-  research/                 E 实验证据链：17 个 skill
-  paper/                    P 英文论文链：16 个 skill
-  thesis/                   T 中文学位论文链：7 个 skill
-  presentation/             F 图与汇报层：8 个 skill
+  research/                 E 实验证据链：27 个 skill
+  paper/                    P 英文论文链：18 个 skill
+  thesis/                   T 中文学位论文链：9 个 skill
+  presentation/             F 图与汇报层：11 个 skill
   contracts/                链间契约：保真规则、论文合同、论断账本、词表，及 ledger_map.py 与单测
   docs/                     文档：演练、上游同步策略、仅自用边界、精简记录、科研手册
     walkthrough/            用真实脚本跑通的端到端演练（合成数据）
@@ -277,7 +273,7 @@ researchbox/
 
 - **目录**：小写英文，不带序号和拼音。五个包名就是它负责的链或层：`research`、`paper`、`thesis`、`presentation`，加顶层的 `router`。
 - **skill 名**：小写 kebab-case，等于目录名，全仓唯一（`lint_all.py` 会检查）。四条链和层的入口统一叫 `*-pipeline`；一部分中文专用的 skill 名带 `-zh`。
-- **折叠进来的模式**：放在目标 skill 的 `references/<模式名>.md`，目标 `SKILL.md` 里写入口，不单独成 skill。
+- **折叠进来的模式**：单文件模式放在 `references/<模式名>.md`，带脚本和模板的模式放在 `references/<模式名>/workflow.md`，目标 `SKILL.md` 里写入口，不单独成 skill。
 - **文档**：根目录和 `docs/` 下的说明文档用中文；`SKILL.md` 多数为英文，T 链和部分 E 链 skill 为中文（各包 `AUTHORING.md` 写明）。
 
 <a id="maintain"></a>
@@ -286,8 +282,10 @@ researchbox/
 
 ```text
 python scripts/lint_all.py                    所有包的 lint、共享文件同步、契约单测
-python scripts/lint_all.py --strict-sections  另把缺标准章节当作错误（目前论文与科研包各有几处，见各包 README）
+python scripts/lint_all.py --strict-sections  另把缺标准章节当作错误
 python scripts/upstream_diff.py               与上游 Supervisor-Skills 的差异（上游副本在仓库外，用 --upstream 或 $SUPERVISOR_SKILLS_DIR 指定）
+python -m pip install -r scripts/requirements-test.txt  安装测试依赖
+python scripts/test_all.py                   分进程运行仓库中的各技能测试（下载器 JS 测试需 Bun）
 python docs/walkthrough/run_walkthrough.py    重新生成演练
 ```
 
@@ -312,6 +310,7 @@ cd thesis/skills/latex-thesis-zh && python -m pytest tests -q
 
 - **2026-11-20**：建仓，把几套来源不同的 skill 合集按三链一层重构（阶段 0 到 7）。
 - **2026-11-23 精简**：67 个 skill 并入或删除为 49 个，合并的做法是把旧 `SKILL.md` 折成目标 skill 的 `references/<旧名>.md`，不丢内容。对照表见 [docs/SLIMMING.md](./docs/SLIMMING.md)。
+- **个人科研流程精简**：扩展后从 66 个入口收敛为 49 个，移出 6 个应用，11 项能力并入现有技能。DeepXiv 作为检索与综述的按需模式接入。
 - **2026-11-23 重排**：目录从 `heji/<序号>_中文名/unified-*-skills/` 改成根目录下的 `router/`、`research/`、`paper/`、`thesis/`、`presentation/`；把 `contracts/`、`docs/` 提到根目录；上游 Supervisor-Skills 副本等不属于项目的文件移出仓库。对照表见 [docs/README.md](./docs/README.md)。
 
 要回到旧结构，用 `git log` 找到对应提交后 `git revert`；旧文件夹名也还在 git 历史里。
@@ -324,10 +323,10 @@ cd thesis/skills/latex-thesis-zh && python -m pytest tests -q
 - **没有覆盖 RAG、Agent Memory 方向的实验评测协议**（检索器对比、记忆机制消融、基线选择），需要作者自己设计，可用 `experiment-plan` 起草。
 - **稿件论断账本由词法抽取**，漏抽的句子 `check-links` 看不到，需要手工补行；见 [contracts/CLAIM_LEDGER.md](./contracts/CLAIM_LEDGER.md)。
 - **`thesis-reviewer` 的论断对账是阅读判断，没有脚本**；T 链只有 `experiment-pipeline` 到账本这一段是可机检的。
-- `lint_all.py --strict-sections` 目前论文包有 3 处、科研包有 2 处缺标准章节（`figure-designer`、`paper-polish`、`tech-paper-template` 缺 Boundaries，是 Supervisor 原文，按"默认不改上游正文"保留；另有 `paper-deep-reader`、`research-idea`）。默认模式全绿。
+- 需要机构权限、第三方 API、图像生成或排程的工作流依赖宿主和本地配置。各技能说明有依赖与降级路径。
 - **行尾未统一**：仓内约 1000 个文件是 CRLF（来自各上游），`.gitattributes` 保持 `* -text`，不做转换。
 - 本机没装可选依赖时，`defense-pptx`（`python-pptx`）、`paper-format-agent`（`python-docx`）、`literature-search`（`requests`、`pyalex`、`arxiv`）的自带测试会在收集阶段报 `ModuleNotFoundError`，装上依赖后再跑；这与目录结构无关，精简和重排前后结果相同。
-- 来源许可证只登记，不做合规处理；仅自用。
+- 各技能的许可来自各自的上游，使用与再分发范围见来源登记。
 
 <a id="docs"></a>
 
@@ -337,7 +336,7 @@ cd thesis/skills/latex-thesis-zh && python -m pytest tests -q
 |---|---|
 | [docs/README.md](./docs/README.md) | 文档索引与目录改名对照表 |
 | [docs/walkthrough/WALKTHROUGH.md](./docs/walkthrough/WALKTHROUGH.md) | 合同 → 实验计划 → 论断账本 → 写作门控 → 稿件核对的端到端演练 |
-| [docs/SLIMMING.md](./docs/SLIMMING.md) | 67 → 49 个 skill 的合并与删除记录，旧名到新位置对照 |
+| [docs/SLIMMING.md](./docs/SLIMMING.md) | 两轮技能精简记录、旧入口到模式的对照 |
 | [docs/UPSTREAM.md](./docs/UPSTREAM.md) | Supervisor-Skills 的同步策略与本地改动清单 |
 | [docs/SELFUSE.md](./docs/SELFUSE.md) | 仅自用的边界，以及一旦分享要先处理什么 |
 | [contracts/](./contracts/) | 保真规则、论文合同、论断账本、词表、`ledger_map.py` |
@@ -346,4 +345,4 @@ cd thesis/skills/latex-thesis-zh && python -m pytest tests -q
 
 本 README 负责解释怎么理解和使用这套系统；具体执行契约以各 skill 的 `SKILL.md`、`contracts/` 与脚本行为为准。遇到不一致，核对并修正文档，不要凭历史示例绕过检查。
 
-**许可**：仅自用，不对外发布。各来源的许可证与限制见 [LICENSES.md](./LICENSES.md)。
+**许可**：技能集合按个人科研用途维护。各来源的许可证与限制见 [LICENSES.md](./LICENSES.md)。

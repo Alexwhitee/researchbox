@@ -1,17 +1,15 @@
 # Skills of sibling projects; skills here may route to them by name.
 # paper
 tech-paper-template
-deep-research
 drawio-figures
-figure-designer
+presentation-pipeline
 integrity-audit
 paper-writer
 latex-toolkit
 paper-pipeline
 paper-polish
-pre-submission-reviewer
-rebuttal-writer
 review-simulator
+rebuttal-writer
 sr-screener
 stats-audit
 submission-package
@@ -19,7 +17,6 @@ survey-paper-writer
 venue-compliance
 # thesis
 beamer-talk
-chapter-structure-refactor
 thesis-polish-zh
 latex-thesis-zh
 paper-format-agent
@@ -32,6 +29,8 @@ academic-poster
 data-plotting
 tikz-figures
 ai-figure-pipeline
-presentation-pipeline
 # router: top-level entry that picks the chain
 research-router
+
+# presentation
+paper-to-pptx

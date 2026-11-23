@@ -49,7 +49,7 @@ where it will appear.
 - The user wants to improve the manuscript itself: use `paper-writer` or
   `paper-polish`. This skill only drafts text addressed to reviewers or editors.
 - The user wants a review of the paper before submission: use
-  `pre-submission-reviewer` or `review-simulator`.
+  `review-simulator` (manuscript check mode) or `review-simulator`.
 - The user asks for the initial submission cover letter: see the venue and
   journal rules via `venue-compliance`; a revision cover letter is covered here,
   a first-submission one is not.
@@ -150,6 +150,8 @@ phrases, leftover placeholders, and the word budget. The manual gate in
 `references/rehearsal-and-gate.md` covers provenance, commitments, anonymity,
 venue permission, and tone. Hand the author a sign-off list of every number and
 every promise. Only the author posts.
+
+If the package includes LaTeX manuscript and response files, apply the [package consistency audit](references/package-consistency-audit.md) to compare quotations and clean versus marked sources before delivery.
 
 ## Output
 

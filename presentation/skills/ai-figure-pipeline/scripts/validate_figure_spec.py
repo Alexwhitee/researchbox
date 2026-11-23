@@ -15,6 +15,7 @@ import hashlib
 import json
 import re
 import stat
+import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path, PureWindowsPath
 from typing import Any, Iterable, Iterator
@@ -185,6 +186,8 @@ def _has_symlink_component(path: Path) -> bool:
     for component in (candidate, *candidate.parents):
         try:
             if component.is_symlink():
+                if sys.platform == "darwin" and str(component) in ("/tmp", "/var") and component.readlink() == Path(f"private/{component.name}"):
+                    continue
                 return True
         except (OSError, RuntimeError, ValueError):
             # Filesystem failures are handled by later existence/type checks.

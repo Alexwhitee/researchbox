@@ -84,3 +84,7 @@ routing to sibling skills.
 This skill is distributed under the project license (CC BY-NC-SA 4.0) as a
 whole. The two scripts keep their MIT headers and their original copyright
 notices.
+
+## nature-skills integration
+
+- Adapted [published-article-patterns.md](https://github.com/Yuan1z0825/nature-skills/blob/14ca69710cae192325395a380e9cdd4ae5d9d0c8/skills/nature-polishing/references/published-article-patterns.md) under the upstream Apache-2.0 license.

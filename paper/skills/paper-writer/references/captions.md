@@ -18,7 +18,7 @@
 A reviewer's usual path is Title, Abstract, the first figure, and the main results
 table, often before any body text. A caption that says only "Overview of our
 method." gives them nothing. This reference covers the text of captions. For what to
-draw and which chart to use, see `figure-designer`.
+draw and which chart to use, see `presentation-pipeline` (figure design mode).
 
 The templates below are derived from AAAI award papers and the AAAI author kit
 **[AAAI-derived]**; the principles (self-contained, load the first sentence) are

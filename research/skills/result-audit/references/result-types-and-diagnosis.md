@@ -29,7 +29,7 @@ Read raw metrics and relevant logs, then answer:
   Reporting rules belong to `stats-audit`.
 - **Leakage.** Overlap between train and test, test set used for selection, normalization statistics fitted
   on test data, future information in features. Suspiciously high performance is usually leakage; a
-  surprising result needs `investigating-anomalous-results` before it is trusted either way.
+  surprising result needs `safe-debug` (abnormal result mode) before it is trusted either way.
 - **Missing artifacts.** Logs, checkpoints, predictions or configs that a claim relies on but that are absent.
 
 Missing primary evidence, an invalid evaluation or an unfair baseline are hard failures for any claim that

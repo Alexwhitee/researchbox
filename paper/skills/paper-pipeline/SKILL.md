@@ -60,19 +60,20 @@ decides when a gate is passed.
 | Stage | Primary skill | Entry gate |
 |---|---|---|
 | Idea | `research-idea` | a written idea or problem statement |
-| Literature | `deep-research` | frozen research questions |
+| Literature | `literature-review-zh` (deep research mode) | frozen research questions |
 | Plan the paper | `tech-paper-template` (technical or benchmark mode) | idea judged worth pursuing, results or a results plan exist |
 | Experiments | `experiment-pipeline` | the contract's Claims table, with stable ids C1, C2; returns a validated claim ledger, one verdict per claim |
 | Survey paper | `survey-paper-writer` | topic, scope, and target readership |
 | Introduction | `paper-writer` | filled thinking template |
 | Other sections | `paper-writer` | the author's own materials for that section; result claims only for ledger verdict yes or partial |
-| Figures | `figure-designer`, then `drawio-figures` if a reference image exists; build with `presentation-pipeline` | the claim each figure must support |
+| Figures | `presentation-pipeline` for design and tool selection. Use `drawio-figures` to reconstruct a reference image | the claim each figure must support |
 | Revision | `paper-polish` | a complete draft |
-| References | `citation-checker` | a `.bib` or reference list |
+| References | `citation-checker` for citations, bibliography and field-by-field checks | a `.bib` or reference list |
 | Statistics | `stats-audit` | results tables and the experimental protocol |
 | Integrity checkpoint | `integrity-audit`, `citation-checker`, `stats-audit` | a complete draft, the claim ledger and the sentence-to-claim links |
-| Pre-submission | `review-simulator`, `pre-submission-reviewer`, `venue-compliance` | a complete draft and a named venue |
+| Pre-submission | `review-simulator` for manuscript checks or a simulated panel, then `venue-compliance` | a complete draft and a named venue |
 | Re-check a revision | `review-simulator` in re-review mode | the first-round concern ledger and the revised draft |
+| Data and code availability | `submission-package` (data and code availability mode) | the actual repository, access route and restrictions |
 | Build and package | `latex-toolkit`, then `submission-package` | LaTeX sources |
 | After reviews | `rebuttal-writer` | the reviews and the venue's response rules |
 | Talk and poster | `presentation-pipeline` | a final or accepted paper |

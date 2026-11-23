@@ -34,7 +34,7 @@ metadata:
 - **数据图表**（折线、柱状、热力图、实验结果图）：用 `data-plotting`，复刻他人图表的样式用 `data-plotting`。AI 绘图会改变数据点形状，不能用于结果图。
 - 要精确、可版本化、能嵌入 LaTeX 的结构图：用 `tikz-figures`；技术路线图或 draw.io 交付：用 `drawio-figures`。
 - 把一张已有图片还原成可编辑的 draw.io：用 `drawio-figures`。
-- 只要图的版式与设计建议（动机图、总览图、实验图的范式）：用 `figure-designer`。
+- 只要图的版式与设计建议（动机图、总览图、实验图的范式）：用 `presentation-pipeline`（图件设计模式）。
 - 要生成 PPT 页面或整套答辩稿：用 `defense-pptx` 或 `beamer-talk`；本 skill 的 pptx 阶段只处理**一张图**。
 - 要把 AI 绘图写进论文的使用披露：交给 `submission-package`。
 

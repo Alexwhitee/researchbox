@@ -21,7 +21,6 @@
 
 | Skill | What it does |
 |---|---|
-| [`chapter-structure-refactor`](skills/chapter-structure-refactor/SKILL.md) | 整章/连贯多节的结构重构：分析章节意图与逻辑主线，重排素材、重写论证链条，输出学术级整章改写。 |
 | [`thesis-polish-zh`](skills/thesis-polish-zh/SKILL.md) | 中文学位论文段落级润色与人味化：学术润色、术语统一、公式规范、逻辑优化，以及降低模板化/AI 腔、改写得更自然， 输出到草稿目录并附修改说明。 |
 
 ## 4. Figures and formulas

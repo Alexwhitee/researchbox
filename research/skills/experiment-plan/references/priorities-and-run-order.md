@@ -55,7 +55,7 @@ After results exist:
 - To extend, write the unresolved evidence gap, the information gain, and the cost on the card or a
   new card, and get approval.
 - Never refine the method without a diagnosis of why the result came out as it did
-  (`investigating-anomalous-results` for surprising results). Change one thing and validate it.
+  (`safe-debug` (abnormal result mode) for surprising results). Change one thing and validate it.
 - If several fair attempts contradict a primary claim, stop and tell the author; do not change the
   story on your own.
 - Record every negative result in the tracker; "removing the component changed nothing" is a

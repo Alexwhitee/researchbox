@@ -39,11 +39,11 @@ Details: references/verification-procedure.md for the full step order.
 
 ## When NOT to use
 
-- Finding new references for a topic. Use `deep-research`.
+- Finding new references for a topic. Use `literature-review-zh` (deep research mode).
 - Writing prose with citations. Use `paper-writer`, which calls the same
   discipline during drafting.
 - Judging whether a citation supports the sentence it is attached to. That is
-  a content check inside `pre-submission-reviewer` and `review-simulator`.
+  a content check inside `review-simulator` (manuscript check mode) and `review-simulator`.
 - Fixing journal-specific reference style (numeric vs author-year, `.bst`).
   Use `venue-compliance` for the venue rule and `latex-toolkit` for the build.
 

@@ -44,7 +44,7 @@ a remembered limit as current.
 
 ## When NOT to use
 
-- The user wants the science, argument, or writing judged. Use `pre-submission-reviewer`
+- The user wants the science, argument, or writing judged. Use `review-simulator` (manuscript check mode)
   for a checklist-style audit or `review-simulator` for a simulated review.
 - The user needs prose written or polished. Use `paper-writer` or `paper-polish`.
 - The user needs citations verified. Use `citation-checker`.

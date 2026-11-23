@@ -106,3 +106,7 @@ and the guard (a `previously_missed` major does not move the decision). Python 3
 Windows.
 
 - Nothing was taken from `oral-paper-skill`.
+
+## nature-skills integration
+
+- Adapted [forensic-consistency-audit.md](https://github.com/Yuan1z0825/nature-skills/blob/14ca69710cae192325395a380e9cdd4ae5d9d0c8/skills/nature-reviewer/references/forensic-consistency-audit.md) under the upstream Apache-2.0 license.

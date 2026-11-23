@@ -57,7 +57,7 @@ detectors, and it never decides who wrote a text.
 - No prose exists yet. Use `paper-writer` for an
   Introduction.
 - The user wants a reviewer-style audit of the science, structure, or
-  formatting. Use `pre-submission-reviewer`, or `review-simulator` for a scored
+  formatting. Use `review-simulator` (manuscript check mode), or `review-simulator` for a scored
   mock review.
 - The user wants citations checked against real sources. Use
   `citation-checker`. This skill only checks that citations were not
