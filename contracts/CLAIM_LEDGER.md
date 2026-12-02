@@ -47,6 +47,7 @@ C012,C2
 - `claims`：从合同读出论断表，校验编号与必填字段，输出 `experiment-plan` 可用的 `claims` 数组。
 - `gate`：对合同里每条论断，对照论断账本，报告此刻能写到什么程度：`open`（`yes`）、`restricted`（`partial`，只能用账本 `revision` 栏的更窄说法）、`blocked`（`no`、判定不可用、完整性失败）、`untested`（账本里没有这一行）。
 - `check-links`：核对链接表、稿件论断账本、论断账本三者：链接指向存在的行、本应链接的句子没落空、稿件判定没有越过上限。
+- `impact C2 MS.csv LINKS.csv --visual-links VISUALS.csv`：列出更正涉及的稿件句子和图表或幻灯片位置。可选的视觉来源表用 `claim_ref,artifact,location` 三列，每个关联一行。把待核的无来源陈述列在同表，`claim_ref` 留空。命令根据已有链接定位，未录入的材料需要人工阅查。
 
 它**不能**判断一句话的措辞是否真的比证据强，也不能判断证据是否真的支持论断。这两件事分别留给 `integrity-audit`（句子对证据）和 `result-to-claim`（证据对论断）。
 

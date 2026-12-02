@@ -1,7 +1,7 @@
 ---
 name: research-explore
 description: >-
-  Explicitly authorized, candidate-only exploration on top of a durable current_research anchor: frozen campaign (task, dataset, benchmark, evaluation source, SOTA reference, budget), source-backed idea ranking, bounded code adaptation on an isolated branch, and short exploratory runs, written to explore_outputs/ and never presented as trusted reproduction. Use when the user explicitly asks to try improvements, variants, sweeps or novel ideas on a repository, says 探索改进, 试试这个想法, 做几组变体, 跑消融候选, and has a baseline to compare against.
+  Explicitly authorized exploration anchored to a baseline and frozen evaluation, with source-backed idea ranking, isolated changes and short candidate runs. Use when asked to try improvements, variants or sweeps, or for 探索改进, 做几组变体, 跑消融候选. Includes an opt-in mode for 无人值守探索 of approved validation-only parameter values.
 metadata:
   stage: run
 ---
@@ -42,11 +42,15 @@ Two loops. Outer: understand the repo, freeze task, dataset, evaluation and budg
 
 See: references/ai-research-explore-policy.md
 
+## Optional unattended validation probes
+
+Use [unattended probes](references/unattended-probes.md) only when the author explicitly requests this mode. Preview the frozen scope with `campaign_runner.py plan`, then start it with the author-approved fingerprint. It uses the installed `experiment-run` and, on Linux GPU, `experiment-queue`. Reports remain exploratory. Ordinary one-off exploration uses the procedure above.
+
 References by need: campaign schema `references/research-campaign-spec.md`; run-level matrix `references/explore-variant-spec.md`; the observe-ground-design-compare cycle `references/research-thinking-loop.md`; novelty and SOTA statements `references/research-rigor-principles.md`; ideas `references/idea-evaluation-framework.md`; source mapping `references/source-mapping-policy.md`, `references/sources-naming-policy.md`; smoke validation `references/smoke-validation-policy.md`; code and run leaf policies `references/explore-code-policy.md`, `references/explore-run-policy.md`; metrics and ablation discipline `references/deep-learning-experiment-principles.md`.
 
 ## Output
 
-Candidate-only records under `explore_outputs/`. Every report states that results are candidates, names the anchor and the frozen evaluation, and lists how to roll back each change. Candidate results that look good go to `result-audit` and `result-audit` before anyone cites them.
+Candidate-only records under `explore_outputs/`. Every report states that results are candidates, names the anchor and the frozen evaluation, and lists how to roll back each change. Use `result-audit` to review promising candidates and `experiment-plan` to design formal follow-up.
 
 ## Boundaries
 

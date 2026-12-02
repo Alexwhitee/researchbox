@@ -23,3 +23,8 @@ The standalone `explore-code`/`explore-run` skills as separate entries; lookup p
 ## Not tested
 
 Execution of variants (`--run-selected-variants`) on real code, real training, network lookup providers, Zotero lookup. Planning and output-writing were tested on small fixture repositories.
+
+
+## ResearchBox workflow updates
+
+The original campaign controller borrows the bounded iteration and handoff concepts from the local Research Harness autoresearch-loop and daily-brief skills. Its implementation uses ResearchBox runtime, experiment and queue components.

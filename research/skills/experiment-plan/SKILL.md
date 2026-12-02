@@ -76,6 +76,10 @@ It accepts the target venue and existing project evidence and can run before pla
 
 ## Modes
 
+- **General CS evaluation.** Use the [evaluation protocol](references/evaluation-protocol.md) for comparable algorithm, model or system experiments. Bind the protocol to existing card IDs and choose the controls required by the claim.
+
+- **Protocol amendment.** Preserve the prior card as a dated or committed version. Before running the revised card, record the old and new revision, rationale, which data and metrics were already seen, and which data can still test the new rule. Reapprove through the existing card lifecycle. Keep old outputs and classify post hoc observations as exploratory.
+
 - **Venue evidence mode.** Compare the draft or experiment plan with evidence expected by the target venue, then turn the material gaps into scoped follow-up experiments. [Workflow and validator](references/venue-evidence-audit/workflow.md).
 
 - **Ablation mode.** Runs only when the main result supports the claim (verdict supported or

@@ -1,7 +1,7 @@
 ---
 name: paper-to-pptx
 description: Create a Chinese academic PPTX from a paper, reading notes or a verified comparison of several papers,
-  with source figures and speaker notes. Use when asked for 论文做 PPT、组会文献汇报、研究方向综述 PPT or a conference deck.
+  with source figures and speaker notes. Use when asked for 论文做 PPT、组会文献汇报、研究方向综述 PPT、组会项目进展 PPT or a conference deck.
 metadata:
   stage: slides
 ---
@@ -27,6 +27,8 @@ For a thesis defense using a school template, use `defense-pptx`.
 完成素材核验后，按下方通用流程制作带来源和讲稿的 PPTX，并运行同一套 PPTX 结构与视觉检查。单篇综述文章按自己的来源讲解，多篇方向汇报中的跨论文判断需要附比较条件和证据来源。
 
 ## Routing protocol
+
+For a project progress meeting, accept the research handoff Markdown, its linked raw evidence, the current claim ledger, and the audience and duration. Use the core workflow with a project outline in place of the paper-type fragment. Organize slides around the question, progress, failures, open decisions and next actions. Retain source links and claim IDs in notes. Use the ledger's current wording for established results and label preliminary observations. Apply the same terminology, rendering and final PPTX audit below; when only asked to prepare a handoff, a Markdown report is sufficient.
 
 For an edit to an existing deck, reuse its paper source, narrative, terminology, and assets.
 Change the requested slides and any affected cross-slide references; do not rerun paper intake

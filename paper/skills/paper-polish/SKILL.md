@@ -1,14 +1,12 @@
 ---
 name: paper-polish
 description: >-
-  Polishes existing academic prose while preserving the author's meaning:
-  grammar and flow repair, tone calibration against evidence strength, AI-tone
-  removal, and Chinese-to-English rewriting at submission quality. Never
-  fabricates data, citations, or claims, and flags any edit that could change
-  scientific meaning. Also verifies a revision with a content-lock script. Use
-  when the user asks to polish a draft, fix awkward wording, remove AI flavor,
-  translate a Chinese manuscript into English, or check a rewrite for silent
-  meaning changes.
+  Polishes academic prose while preserving meaning: repairs grammar and flow,
+  calibrates claims to evidence, removes formulaic wording, and rewrites Chinese
+  manuscripts in English. Flags edits that may change scientific meaning and
+  verifies revisions with a content lock. Use when the user asks to polish a
+  draft, fix awkward wording, remove AI flavor, translate to English, check
+  meaning drift, or use 反向提纲 to diagnose paragraph flow.
 license: CC-BY-NC-SA-4.0
 metadata:
   stage: polish
@@ -116,6 +114,8 @@ level, stop and say so, and let the author choose between "light polish" and
 
 ## One polishing pass
 
+For section-logic or paragraph-flow requests, use the optional [reverse outline](references/scope-and-tradeoffs.md#reverse-outline-for-section-level-logic) before making structural edits.
+
 A workable sequence; it is a method, not a ritual:
 
 1. **Understand first.** Before touching anything, work out what the passage is
@@ -128,8 +128,8 @@ A workable sequence; it is a method, not a ritual:
    structural, sentence-polishing will not save it; tell the author it needs
    redrafting rather than polishing (route to `paper-writer`).
 3. **Edit.** Within the faithfulness rule, make the language clearer and more
-   idiomatic. Section conventions, calibration, and AI-tone guidance follow
-   below.
+   idiomatic. For defensive wording, use the [scope and tradeoff checks](references/scope-and-tradeoffs.md)
+   to distinguish empty framing from a meaningful qualification.
 4. **Account for the changes.** Deliver clean polished text, then briefly state
    the main edits, especially any that might have touched meaning. Details in
    "How to deliver".
@@ -146,6 +146,8 @@ See: references/section-conventions.md for per-section conventions and common
 faults.
 
 ## Calibration: do not let the author overclaim
+
+Consult [scope, tradeoffs and exemplars](references/scope-and-tradeoffs.md) when a draft repeats caveats, hides a material tradeoff behind broad wording, or the user supplies a same-genre exemplar.
 
 Credibility comes from proportion. Help the author hold the line, and equally:
 **only adjust language strength; never invent evidence to support a strong

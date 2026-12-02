@@ -4,7 +4,7 @@ description: >-
   Routes the experiment part of a thesis or paper through its lifecycle, for a local no-GPU setup
   or a server GPU setup, by naming the one skill that fits the current step and checking its
   entry gate. Use when the user asks 实验怎么做, 实验流程, 下一步做什么实验, 实验组合, how to organize experiments,
-  what to run next, or is unsure which research-process skill applies.
+  what to run next, 接着做科研, 科研简报, or 组会进展交接.
 metadata:
   stage: workflow
 ---
@@ -17,6 +17,7 @@ metadata:
 
 ## When to use
 
+- 继续已有课题、生成科研简报、准备组会交接：用下方续接模式。
 - 用户要做硕士论文/论文的实验部分，不确定先做什么、该用哪个 skill。
 - 用户换步骤（计划做完要运行、运行完要判断结论、要投稿前查证据缺口）。
 
@@ -34,6 +35,10 @@ metadata:
 3. **选 skill**，按下表。最多一个主 skill、一个后续。
 4. **查入口条件**，不满足就说缺什么、哪个 skill 能产出；作者明确要求越过时照做并记录。
 5. **交接并留痕**：在 `PIPELINE.md` 追加一行（模板见 `assets/PIPELINE.template.md`）。
+
+## 续接与交接模式
+
+用户说「接着做」「生成简报」「准备组会」时，按 [续接与交接](references/research-handoff.md) 读取项目记录并定位下一步，或生成有证据链接的 Markdown。只有用户要求制作幻灯片时才交给 `paper-to-pptx`。
 
 ## 步骤表
 

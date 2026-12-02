@@ -4,7 +4,7 @@ description: >-
   Routes figure, slide and poster work for a paper, thesis or talk to the one skill that fits,
   covering data plots, TikZ and Draw.io diagrams, AI-drawn schematics, Beamer talks, PPTX
   defense decks and posters, and checks the entry gate. Use when the user asks 怎么做汇报,
-  答辩PPT怎么做, 论文配图用什么, 动机图, 方案总览图, 论文图型与叙事, 做海报, which tool for this figure, or is unsure which skill applies.
+  答辩PPT怎么做, 论文配图用什么, 动机图, 方案总览图, 论文图型与叙事, 做海报, 图表或PPT能否一眼看懂, or is unsure which skill applies.
 metadata:
   stage: workflow
 ---
@@ -50,6 +50,7 @@ metadata:
 | 多篇论文的方向综述 PPT | `paper-to-pptx`（多论文方向汇报） | 多篇论文或已核验的证据比较表、听众与时长 |
 | 要 `.pptx` 的答辩稿 | `defense-pptx` | 论文 PDF/LaTeX 与学校 PPTX 模板 |
 | 海报 | `academic-poster` | 论文与图表 |
+| 审查现有图、表或 PPT 是否易懂 | [读者检查模式](references/reader-check.md) | 渲染后的成品。有稿件、图注或来源时带上供第二遍核对 |
 
 ## 谁来调用
 

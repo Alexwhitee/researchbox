@@ -49,14 +49,18 @@ complete draft
 Rules for the loop:
 
 - One revision round before the pre-final checkpoint. If the re-review still returns
-  major revision, the author chooses: one more targeted round, or proceed with an explicit
-  limitation. The router does not loop indefinitely.
+  major revision, the author chooses between one more targeted round and proceeding
+  with the supported claim scope and any material limitations disclosed. The router
+  does not loop indefinitely.
 - Re-review verifies against the first-round ledger; it is not a fresh review, and it
   does not penalise issues the first round missed.
 - A decision-bearing regression found in re-review stops the loop for the author to
   decide: accept the trade-off, fix it, or restore the earlier text.
-- Declined items stay in the ledger as declined, with a reason, and surface again as
-  stated limitations rather than being forgotten.
+- Keep declined items and their reasons in the concern ledger. Distinguish established
+  limitations, questions that still need verification, and optional follow-up.
+  Disclose an established limitation or unresolved evidence gap in the manuscript
+  when it changes how readers should interpret or use a claim. Scope the claim to
+  the evidence and preserve any required disclosure.
 - Simulated decisions are diagnostic. Neither the first review nor the re-review predicts
   what real reviewers will do.
 

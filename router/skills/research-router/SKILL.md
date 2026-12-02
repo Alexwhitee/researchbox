@@ -48,6 +48,7 @@ metadata:
 | 用户要做的 | 进哪条链 | 入口 skill |
 |---|---|---|
 | 规划、运行、审计实验，判定结果支撑什么论断，复现论文 | 实验证据链 E | `experiment-pipeline` |
+| 继续已有科研项目、查看课题进度、做本课题组会交接 | 实验证据链 E | `experiment-pipeline` 的续接与交接模式 |
 | 英文会议或期刊论文：想法、写作、审稿、投稿、rebuttal | 英文论文链 P | `paper-pipeline` |
 | 中文学位论文：结构、写作、格式、评审、评阅意见回复、答辩 | 中文学位论文链 T | `thesis-pipeline` |
 | 图、幻灯片、海报 | 图与汇报层 F | `presentation-pipeline` |

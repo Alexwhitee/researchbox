@@ -6,7 +6,7 @@ description: >-
   inflation; judges validity, baseline fairness and confounds; classifies each run as
   supporting, falsifying, boundary, null, confounded, implementation failure or inconclusive;
   and builds the comparison table with deltas. Use when the user asks to audit results, check
-  experiment integrity, analyze or compare results, or says 审计实验, 实验诚实度, 分析结果,
+  experiment integrity, recompute paired results, or says 审计实验, 实验诚实度, 重算对照结果, 分析结果,
   结果可信吗. Includes a pre-claim gate that reruns the analysis fresh from raw data and reads the
   actual output before any result, significance or reproducibility claim.
 metadata:
@@ -36,6 +36,7 @@ Pre-claim gate (`references/verifying-results-before-claiming.md`): before anyon
 - Numbers look too good, a normalized score sits near 1.0, or a headline number cannot be found in any log.
 - The user wants a comparison table, deltas versus baselines, or a first read of what the data shows.
 - Before `result-to-claim`: that gate consumes this audit's integrity status.
+- To recompute a declared paired accuracy or median comparison, use [the comparison audit](references/paired-comparison.md) and pass its report to `result-to-claim`.
 
 ## When NOT to use
 

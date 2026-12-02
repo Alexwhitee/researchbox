@@ -73,6 +73,10 @@ are good. A claim is never rounded up: `partial` stays `partial`.
 
 ## Output
 
+For the optional paired-comparison audit from `result-audit`, cite its JSON report and the exact metric key in the existing evidence pointer. Validate the ledger with the same evidence root used for the audit. The validator checks formal eligibility, matching claim and metric, and current hashes of the cited inputs. Apply the normal scientific judgment before marking a claim supported.
+
+When a claim is narrowed or withdrawn, keep a dated or committed copy of the prior ledger, update the current row, and append a correction to the project's `PIPELINE.md` with the claim ID, old and new wording, reason and raw evidence. Give writing and presentation reviewers the change and its affected locations. Use the existing sentence-to-claim map for manuscripts and claim IDs in figure captions, slide notes or their source list for visuals. List unlinked result statements for manual review. Recheck the revised manuscript with the existing ledger gate and link checks.
+
 The completed ledger, a short verdict summary per claim (verdict, confidence, one line each for supported and
 unsupported parts, missing evidence, next step), the integrity tags, and the routing decision. Findings are
 written to the project notes whatever the verdict, so a failed claim is on record.

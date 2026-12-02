@@ -5,11 +5,14 @@ What this does NOT cover: real `screen`, `nvidia-smi`, conda activation or SSH.
 """
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SKILL = Path(__file__).resolve().parents[1]
 SCRIPTS = SKILL / "scripts"
@@ -241,6 +244,79 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(self.jobs(state)["t1"]["status"], "stuck")
         qm.step(m, state, self.state_file, self.log_dir)
         self.assertEqual(self.jobs(state)["s1"]["status"], "running")
+
+    def strict_fixture(self):
+        directory = Path(self.log_dir)
+        m = make_manifest(cwd=str(directory), strict=True, deadline_epoch=int(time.time()) + 120,
+                          stop_file=str(directory / "STOP"), phases=[
+             {"name": "teach", "jobs": [{"id": "t1", "cmd": "x", "expected_output": "teacher.json"}]},
+             {"name": "student", "depends_on": ["teach"], "jobs": [
+                 {"id": "s1", "cmd": "x", "expected_output": "student.json"}]}])
+        host = FakeHost(n_gpus=1)
+        state = self.start(m, host)
+        original = qm.launch_strict_job
+        self.addCleanup(setattr, qm, "launch_strict_job", original)
+
+        def fake_launch(job, *args):
+            saved = self.jobs(qm.load_state(self.state_file, m))
+            self.assertEqual(saved[job["id"]]["status"], "running")
+            host.launch_job(job, *args)
+
+        qm.launch_strict_job = fake_launch
+        return m, host, state
+
+    def test_strict_queue_resumes_running_job_and_checks_exit(self):
+        m, host, state = self.strict_fixture()
+        directory = Path(self.log_dir)
+        qm.step(m, state, self.state_file, self.log_dir)
+        state = qm.load_state(self.state_file, m)
+        (directory / "teacher.json").write_text("{}")
+        qm.step(m, state, self.state_file, self.log_dir)
+        self.assertEqual(host.launch_log, [("t1", 0)])
+        host.screens.pop("EQ_t1")
+        (directory / "t1.exit").write_text("9\n")
+        for _ in range(2):
+            qm.step(m, state, self.state_file, self.log_dir)
+        self.assertEqual(host.launch_log, [("t1", 0)])
+        self.assertEqual(self.jobs(state)["s1"]["error"], "dependency failed")
+
+    def test_strict_queue_refuses_old_output(self):
+        m, host, state = self.strict_fixture()
+        (Path(self.log_dir) / "teacher.json").write_text("{}")
+        qm.step(m, state, self.state_file, self.log_dir)
+        self.assertEqual(self.jobs(state)["t1"]["status"], "stuck")
+        self.assertEqual(host.launch_log, [])
+
+    def test_strict_queue_deadline_releases_no_new_job(self):
+        m, host, state = self.strict_fixture()
+        m["deadline_epoch"] = int(time.time()) - 1
+        qm.step(m, state, self.state_file, self.log_dir)
+        self.assertEqual(self.jobs(state)["t1"]["error"], "stop/deadline")
+        self.assertEqual(host.launch_log, [])
+
+    def test_strict_queue_accepts_success_and_launches_next_phase(self):
+        m, host, state = self.strict_fixture()
+        directory = Path(self.log_dir)
+        qm.step(m, state, self.state_file, self.log_dir)
+        host.screens.pop("EQ_t1")
+        (directory / "teacher.json").write_text("{}")
+        (directory / "t1.exit").write_text("0\n")
+        for _ in range(2):
+            qm.step(m, state, self.state_file, self.log_dir)
+        self.assertEqual(self.jobs(state)["t1"]["status"], "completed")
+        self.assertEqual(host.launch_log, [("t1", 0), ("s1", 0)])
+
+    def test_strict_launch_records_command_exit_even_if_output_was_created(self):
+        job = {"id": "job", "screen_name": "EQ_job", "cmd": "printf metric > metrics.json; exit 7"}
+
+        def run_without_screen(command):
+            result = subprocess.run(shlex.split(command)[3:], capture_output=True, text=True)
+            return result.stdout, result.returncode
+
+        with patch.object(qm, "run", run_without_screen):
+            qm.launch_strict_job(job, 0, "test", self.log_dir, self.log_dir, "conda() { :; }")
+        self.assertTrue((Path(self.log_dir) / "metrics.json").is_file())
+        self.assertEqual(qm.exit_receipt(job, self.log_dir).read_text().strip(), "7")
 
 
 class ValidationTests(unittest.TestCase):

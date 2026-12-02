@@ -8,3 +8,8 @@ Not included: any executable logic.
 
 - Added an svg-flowchart row, a 'who calls this layer' section (paper chain and thesis chain), and an explicit rule for choosing among the three defense-deck skills by input form.
 - When NOT to use: research-router picks the chain when unsure.
+
+
+## ResearchBox workflow updates
+
+The reader check is original guidance informed by the local Research Harness glance-check and my-research-style skills.

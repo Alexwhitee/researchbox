@@ -88,3 +88,8 @@ The skill README and LICENSE copy.
 ### Chain integration (2026-11)
 
 - Added a When to use section.
+
+
+## ResearchBox workflow updates
+
+The examples and scope guidance use original wording informed by the local anti-defensive-writing (Kiterlin, MIT) and Research Harness sentence-mimic skills.

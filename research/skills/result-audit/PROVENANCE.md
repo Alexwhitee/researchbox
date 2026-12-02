@@ -70,3 +70,7 @@ Instruction-only skill; nothing to run.
 ### Chain integration (2026-11)
 
 - Description trigger 结果能复现吗 changed to 重跑结果一致吗, so that the Chinese word for reproducing is reserved for paper-reproduction.
+
+## General CS research workflows
+
+The paired-comparison audit and CPU fixtures are original. Numeric recovery, injected failures and separate behavior tests were inspired by the local Auto-Empirical-Research-Skills benchmark and eval-harness. No upstream code or data was imported.

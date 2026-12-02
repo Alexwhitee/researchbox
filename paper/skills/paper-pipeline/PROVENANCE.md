@@ -49,3 +49,12 @@ author confirms every gate.
 - Added an Experiments stage (routes to experiment-pipeline), a claim-ledger gate on result claims, and three Boundaries bullets: results prose never exceeds the ledger; idea-evaluator verdicts and simulated scores are diagnostics; vibe-research-workflow is a behaviour guide and exemplar-learning is optional. stage-gates.md and checkpoints-and-loop.md carry the matching gate text.
 - Figures row builds with presentation-pipeline; added a Talk and poster stage; external_skills.txt gained presentation-pipeline.
 - When NOT to use: research-router picks the chain when the request is about experiments, a thesis, or figures.
+
+
+## ResearchBox workflow updates
+
+The counterexample and feedback prompts are original guidance informed by the local Research Harness top-venue-pipeline.
+
+## General CS research workflows
+
+The submission target discovery mode and local shortlist checker use original text and code. Evidence-led candidate triage and source status were informed by the local sci-select, journal-recommender and ChineseResearchLaTeX paper-select-journal workflows. No indexes, sources or scripts were imported.

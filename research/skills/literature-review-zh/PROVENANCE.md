@@ -40,3 +40,7 @@ The whole `run_pipeline.py` / `pipeline_runner.py` orchestration (82 KB), `confi
 ## Data interchange
 
 The DeepXiv import mode accepts the official SDK's JSON search envelope and the evidence cache schema of the local 0.2.4 fork at revision `232d95a8e67592114b14b837dec5857d0633e3a6`. The adapter uses the Python standard library and sends no requests. The moved English research mode retains its own provenance under `references/deep-research/`.
+
+## General CS research workflows
+
+The CS comparison table extends ResearchBox's existing evidence cards and comparison workflow, with original handling of version identity, review depth, conflicts and source locators.

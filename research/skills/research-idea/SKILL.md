@@ -7,7 +7,7 @@ description: >-
   verdict (recommended, no qualified candidate, or insufficient evidence). Also has a quick-evaluation mode that scores one
   finished idea on five dimensions. Use when the user asks for 提出科学问题,
   凝练可证伪假设, 找创新点, 研究想法是否有价值, 查新, 选题, evaluate this idea, score this idea, research idea.
-  Not for experiment plans.
+  Also covers 低成本探针 for choosing a topic. Not for experiment plans.
 metadata:
   stage: idea
 ---
@@ -29,6 +29,8 @@ metadata:
   - 不需要文献依据的普通头脑风暴：直接对话即可，不用本 skill。
 
 ## 输入与产出
+
+用户要用小实验判断选题时，按 [低成本探针](references/cheap-probes.md) 连接文献缺口、候选探索和正式实验方案。只要求调研或快评时按原流程交付。
 
 - 必需：文本、文件或目录、论文线索、实验现象、仓库或 PR 背景中的至少一种。
 - 可选：研究目标、时间与资源边界、审查轮数。

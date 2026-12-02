@@ -141,7 +141,7 @@ def block(title, steps):
     return "\n".join(out)
 
 
-def main() -> int:
+def generate() -> int:
     FIX.mkdir(exist_ok=True)
     (FIX / "results").mkdir(exist_ok=True)
     (FIX / "PAPER_CONTRACT.md").write_text(CONTRACT, encoding="utf-8")
@@ -213,6 +213,29 @@ def main() -> int:
                "describes: a sentence that outruns its row sends the work back to the draft, or to the experiment chain if the "
                "evidence itself has to grow.\n")
 
+    # 5 resume the same project from disk and trace a claim that changed.
+    write_csv(FIX / "claim-ledger-before-review.csv", fields, [
+        {**row, "verdict": "yes", "revision": "prior draft wording"} if row["claim_id"] == "C2" else row for row in rows
+    ])
+    write_csv(FIX / "visual-links.csv", ["claim_ref", "artifact", "location"], [
+        {"claim_ref": "C2", "artifact": "group-meeting.md", "location": "slide 3"},
+        {"claim_ref": "", "artifact": "group-meeting.md", "location": "slide 4, unlinked comparison"},
+    ])
+    impact = run([LEDGER_MAP, "impact", "C2", "ms-ledger-v1.csv", "links-v1.csv", "--visual-links", "visual-links.csv"])
+    assert impact[1] == 0 and "paper_v1.tex" in impact[2] and "visual group-meeting.md slide 3" in impact[2]
+    assert "manual group-meeting.md slide 4" in impact[2]
+    progress = (FIX / "PIPELINE.md").read_text(encoding="utf-8")
+    raw = json.loads((FIX / "results/main.json").read_text(encoding="utf-8"))
+    assert "C3" in progress and "missing" in progress and "experiment-plan" in progress
+    assert str(raw["latency_ms"]["setting_A"]["R"]) in progress
+    doc.append(block("5. Resume and trace a correction across the draft and meeting slides", [impact]))
+    doc.append("Start a fresh session with [the project log](fixtures/PIPELINE.md). The next step is to plan latency "
+               "comparisons for B and C, the transfer claim C3 stays on hold for missing corpus V evidence, and the "
+               "120 ms observation refers only to setting A. Review [the meeting source](fixtures/group-meeting.md) "
+               "and [the reader-check fixture](fixtures/reader-check.svg). The figure's initial title draws a dataset-wide "
+               "conclusion from four selected failures, and the series label RZ2 is opaque. A scoped title describes four "
+               "illustrative failures, with the internal label expanded or removed if its meaning is unavailable.\n")
+
     doc.append("## What this does and does not show\n\n"
                "- Shows: ids carry from contract to cards to ledger; the gate and the ceiling rule behave as documented; the real "
                "validators accept the fixtures.\n"
@@ -231,6 +254,20 @@ def main() -> int:
         return 1
     print("walkthrough ok")
     return 0
+
+
+def main() -> int:
+    # Keep the line endings of checked-in walkthrough files on regeneration.
+    crlf_files = [path for path in (HERE / "WALKTHROUGH.md", *FIX.rglob("*"))
+                  if path.is_file() and b"\r\n" in path.read_bytes()]
+    try:
+        return generate()
+    finally:
+        for path in crlf_files:
+            raw = path.read_bytes()
+            normalized = raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+            if raw != normalized:
+                path.write_bytes(normalized)
 
 
 if __name__ == "__main__":

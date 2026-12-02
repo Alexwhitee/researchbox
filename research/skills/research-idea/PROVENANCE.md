@@ -50,3 +50,8 @@ The whole skill directory, unchanged in content: SKILL.md body and every file un
 ### Not included
 
 Nothing omitted.
+
+
+## ResearchBox workflow updates
+
+The optional probe workflow was informed by the local Research Harness research-idea-loop. It uses original text and the existing ResearchBox planning and evidence conventions.

@@ -1,0 +1,4 @@
+claim_id,claim,n_datasets,n_seeds,value,evidence_pointer,raw_output_read,eval_type,integrity_status,verdict,confidence,supports,does_not_support,missing_evidence,revision,next_step,reason
+C1,R reaches higher EM than B on W,1,3,41.2,results/main.json#em,Y,real_gt,pass,yes,medium,"+2.5 EM over B on W, 3 seeds",other datasets,ablation of index size,"keep, scoped to W",experiment-plan: index-size ablation,
+C2,R answers faster than B in every deployment setting,1,1,120,results/main.json#latency_ms,Y,real_gt,pass,yes,medium,faster in setting A only,settings B and C were not measured,latency in settings B and C,prior draft wording,experiment-plan: add settings B and C,
+C3,R transfers to corpus V without retraining,1,1,,,N,real_gt,pass,no,low,,no run on corpus V exists,any run on V,drop the claim or run it,experiment-plan: add the transfer run,evidence_not_found

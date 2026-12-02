@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="240" viewBox="0 0 640 240">
+  <rect width="640" height="240" fill="white"/>
+  <g font-family="sans-serif" fill="#182535">
+    <text x="32" y="46" font-size="25">RZ2 fails across the entire dataset</text>
+    <text x="32" y="202" font-size="16">Four selected failures · illustrative sample</text>
+    <text x="73" y="152" font-size="17">Q14</text><text x="212" y="152" font-size="17">Q37</text>
+    <text x="351" y="152" font-size="17">Q51</text><text x="490" y="152" font-size="17">Q66</text>
+  </g>
+  <g fill="#dce9f8">
+    <rect x="73" y="78" width="90" height="54"/><rect x="212" y="78" width="90" height="54"/>
+    <rect x="351" y="78" width="90" height="54"/><rect x="490" y="78" width="90" height="54"/>
+  </g>
+</svg>

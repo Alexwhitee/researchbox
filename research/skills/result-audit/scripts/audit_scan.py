@@ -5,6 +5,7 @@ Subcommands
   evidence CLAIMS.csv --root DIR   does each claimed number occur in its cited result file
   deadcode DIR                     metric-like functions that are defined but never referenced
   normalize DIR                    lines that divide by statistics of what looks like model output
+  compare SPEC.json --root DIR     recompute a declared paired comparison
 
 These are lexical leads for a human or a reviewing model. They never decide that an evaluation is honest
 or dishonest.
@@ -230,6 +231,27 @@ def cmd_normalize(args) -> int:
     return 1 if findings else 0
 
 
+def cmd_compare(args) -> int:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from comparison_audit import compare
+
+    root = Path(args.root).resolve()
+    if not root.is_dir():
+        print("error: --root is not a directory", file=sys.stderr)
+        return 2
+    report = compare(Path(args.spec), root)
+    payload = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
+    if args.out:
+        try:
+            with Path(args.out).open("x", encoding="utf-8") as output:
+                output.write(payload + "\n")
+        except (OSError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+    print(payload)
+    return int(report["status"] != "PASS")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Mechanical pre-checks for result-audit.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -244,6 +266,11 @@ def main(argv=None) -> int:
     n = sub.add_parser("normalize", help="division by statistics of model output")
     n.add_argument("dir")
     n.set_defaults(fn=cmd_normalize)
+    c = sub.add_parser("compare", help="recompute paired accuracy or median and verify input provenance")
+    c.add_argument("spec")
+    c.add_argument("--root", required=True)
+    c.add_argument("--out", help="save a new JSON report")
+    c.set_defaults(fn=cmd_compare)
     args = ap.parse_args(argv)
     return args.fn(args)
 

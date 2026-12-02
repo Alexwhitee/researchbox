@@ -94,6 +94,18 @@ check-links: ok
 
 The C2 sentence is narrowed to the ledger's `revision` wording and the C3 sentence is removed. The extractor is lexical and found only one candidate this time: the narrowed C2 sentence has no number and no strength word, so it never entered the ledger. `integrity-audit` says to read for such sentences and add rows by hand; the walkthrough adds C002 by hand (verdict `partial`, linked to C2), which is why the link table now has two rows. Without that step the sentence would have escaped `check-links` altogether. Both checks pass. This is the loop the pipeline describes: a sentence that outruns its row sends the work back to the draft, or to the experiment chain if the evidence itself has to grow.
 
+### 5. Resume and trace a correction across the draft and meeting slides
+
+```
+$ ledger_map.py impact C2 ms-ledger-v1.csv links-v1.csv --visual-links visual-links.csv
+manuscript C002 paper_v1.tex:3 R is significantly faster than B across all settings.
+visual group-meeting.md slide 3
+manual group-meeting.md slide 4, unlinked comparison
+[exit 0]
+```
+
+Start a fresh session with [the project log](fixtures/PIPELINE.md). The next step is to plan latency comparisons for B and C, the transfer claim C3 stays on hold for missing corpus V evidence, and the 120 ms observation refers only to setting A. Review [the meeting source](fixtures/group-meeting.md) and [the reader-check fixture](fixtures/reader-check.svg). The figure's initial title draws a dataset-wide conclusion from four selected failures, and the series label RZ2 is opaque. A scoped title describes four illustrative failures, with the internal label expanded or removed if its meaning is unavailable.
+
 ## What this does and does not show
 
 - Shows: ids carry from contract to cards to ledger; the gate and the ceiling rule behave as documented; the real validators accept the fixtures.

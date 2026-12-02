@@ -41,3 +41,8 @@ compute contract beyond the short notes in `remote-launch.md`.
 ## Not tested
 
 Real `screen`, `nvidia-smi`, conda activation and SSH. Scheduler logic is tested only against a fake host.
+
+
+## ResearchBox workflow updates
+
+The opt-in strict queue profile is original ResearchBox code for unattended campaigns. The existing manual scheduler provides its execution backend.

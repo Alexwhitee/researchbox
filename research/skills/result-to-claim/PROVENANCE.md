@@ -38,3 +38,12 @@ project-contract paths: they belong to a knowledge-base workflow that this proje
 ## Chain integration (2026-11)
 
 - Boundaries: keep plan/contract claim ids, the validated ledger is the read-only hand-off to writing, and a manuscript sentence may not claim more than its row's verdict.
+
+
+## ResearchBox workflow updates
+
+The correction procedure was informed by the local Research Harness autoresearch-loop. ResearchBox keeps revisions in its existing ledger format and project log.
+
+## General CS research workflows
+
+The optional comparison-report check is original ResearchBox code. It works through the existing evidence pointer and keeps the ledger columns unchanged.

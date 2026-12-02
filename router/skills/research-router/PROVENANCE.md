@@ -11,3 +11,8 @@ The whole skill: the four-block split, the chain table, the two entry checks, an
 ## Not included
 
 Any stage logic. Each chain keeps its own router.
+
+
+## ResearchBox workflow updates
+
+The project continuation and handoff route connects to experiment-pipeline. The workflow is implemented in the research package.

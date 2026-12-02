@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -112,6 +114,38 @@ def value_present(value: str, found: list[float], text: str) -> bool:
     return False
 
 
+def comparison_errors(report, cid, key, value, root):
+    if report.get("claim_id") != cid:
+        return ["comparison report is for a different claim"]
+    if report.get("status") != "PASS" or report.get("eligible_for_formal") is not True:
+        return ["comparison report is ineligible for formal evidence"]
+    try:
+        metric = report["metrics"][key]
+        numeric = float(value.rstrip("%"))
+        if value.endswith("%") and key.endswith("_accuracy"):
+            numeric /= 100
+        elif value.endswith("%"):
+            return ["comparison percentages apply only to accuracy; use the reported delta in points or the raw ratio"]
+        if type(metric) not in (int, float) or not math.isclose(metric, numeric, rel_tol=1e-9, abs_tol=1e-12):
+            return ["cited value differs from the selected comparison metric"]
+        sources = report["sources"]
+        if not isinstance(sources, dict) or not sources:
+            return ["comparison report lacks source hashes"]
+        for name, expected in sources.items():
+            path = (root / name).resolve()
+            if not path.is_relative_to(root):
+                return ["comparison source is outside the evidence root"]
+            digest = hashlib.sha256()
+            with path.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            if digest.hexdigest() != expected:
+                return [f"comparison source changed: {name}"]
+    except (KeyError, TypeError, ValueError, OSError) as exc:
+        return [f"comparison metric or source could not be verified: {exc}"]
+    return []
+
+
 def validate(rows, root: Path):
     errors: list[str] = []
     warns: list[str] = []
@@ -163,10 +197,23 @@ def validate(rows, root: Path):
                 errors.append(f"{tag}: evidence_pointer file not found under root: {path_s}")
             else:
                 nums, text = file_numbers(p)
-                if key and key not in text:
-                    errors.append(f"{tag}: key {key!r} not found in {path_s}")
-                if value and not value_present(value, nums, text):
-                    errors.append(f"{tag}: cited value {value!r} does not occur in {path_s} (evidence_not_found)")
+                report = None
+                if verdict in ("yes", "partial") and p.suffix.lower() == ".json":
+                    try:
+                        report = json.loads(text)
+                    except json.JSONDecodeError:
+                        pass
+                if isinstance(report, dict) and report.get("format") == "researchbox-comparison-v1":
+                    evidence_root = root.resolve()
+                    if not p.resolve().is_relative_to(evidence_root):
+                        errors.append(f"{tag}: comparison report is outside the evidence root")
+                    else:
+                        errors.extend(f"{tag}: {error}" for error in comparison_errors(report, cid, key, value, evidence_root))
+                else:
+                    if key and key not in text:
+                        errors.append(f"{tag}: key {key!r} not found in {path_s}")
+                    if value and not value_present(value, nums, text):
+                        errors.append(f"{tag}: cited value {value!r} does not occur in {path_s} (evidence_not_found)")
         # warnings
         claim = r.get("claim") or ""
         nd, ns = to_int(r.get("n_datasets", "")), to_int(r.get("n_seeds", ""))

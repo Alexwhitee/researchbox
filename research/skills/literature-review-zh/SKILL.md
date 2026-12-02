@@ -35,6 +35,7 @@ metadata:
 | --- | --- | --- |
 | 英文深度调研 | 要多视角检索、反方证据及逐条核验 | 依照 [深度调研模式](references/deep-research/workflow.md) 交付英文调研报告 |
 | 方向综述汇报 | 要比较多篇论文并做研究方向 PPT | 按研究问题、方法分类与实验条件生成 [证据比较表](references/deepxiv.md#方向综述与-ppt)，交给 `paper-to-pptx` |
+| 计算机研究证据比较 | 要比较算法、模型、系统或工具的实验结果 | 用 [计算机研究证据表](references/cs-comparison.md) 核对版本、实验口径、冲突与证据位置 |
 | DeepXiv 导入 | 有检索 JSON 或报告证据缓存 | [导入并核验候选](references/deepxiv.md)，保留来源记录，再选文 |
 | 综述（review） | 要一篇综述正文 | 摘要、引言、3–7 个主体主题、讨论、展望、结论 + `.bib` |
 | 研究空白（gap） | 要找“还有什么没做、哪里有矛盾” | 空白报告，见 `references/gap-mode.md` |

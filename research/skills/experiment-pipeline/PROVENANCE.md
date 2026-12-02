@@ -17,3 +17,8 @@ Executable logic. The note itself says the combinations were chosen by reading t
 
 - Routing: points to paper-pipeline / thesis-pipeline; adds a hand-off row; planning entry gate reads the contract's Claims table.
 - When NOT to use: research-router picks the chain when unsure.
+
+
+## ResearchBox workflow updates
+
+The project log, daily brief and weekly handoff concepts were informed by the local Research Harness skills daily-brief and research-handoff. The workflow and template use original text and existing ResearchBox evidence.

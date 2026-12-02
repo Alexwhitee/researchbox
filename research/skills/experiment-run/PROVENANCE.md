@@ -75,3 +75,8 @@ GPU runs, real training jobs, resume from a real checkpoint, NVIDIA telemetry. T
 ### Chain integration (2026-11)
 
 - When NOT to use: records that experiment-run calls this skill for the launch steps of a card whose run is a training command.
+
+
+## ResearchBox workflow updates
+
+The opt-in managed path uses this skill’s existing persistent runtime and supports stable run IDs and campaign cancellation markers.

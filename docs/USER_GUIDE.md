@@ -64,6 +64,23 @@ python docs/walkthrough/run_walkthrough.py
 
 演练先让过度表述的草稿触发错误，再收窄措辞并复查。两个写作包均可读取实验包交出的账本。账本校验能发现记账和判定不一致，证据强度和科学判断仍需阅读原始结果。
 
+## 跨会话续接与组会
+
+在已有课题目录里说「用 experiment-pipeline 接着做，先核对上次失败和最新账本」或「生成带证据链接的组会交接」。交接可交给 `paper-to-pptx` 做项目进展汇报。需要复核现成图表时，让 `presentation-pipeline` 从没读过稿件的读者视角检查渲染结果。文献里有未验证条件时，用 `research-idea` 先拟一张低成本探针卡。
+
+更正论断时保留旧判定的来源，在 `PIPELINE.md` 追加更正。用 `python contracts/ledger_map.py impact C2 MS.csv LINKS.csv --visual-links VISUALS.csv` 定位稿件与组会页，再运行原有账本校验。
+
+## 可选的无人值守探索
+
+在 `research-explore` 中显式调用无人值守模式。先在执行主机用 `plan` 预览，再由作者批准指纹并启动 `run`，运行中可用 `status`、`stop`、`resume`。详见 [输入示例与命令](../research/skills/research-explore/references/unattended-probes.md)。
+
+## 计算机科研评测、证据比较和选投
+
+- **规划与核验评测。** 用 `experiment-plan` 的通用评测模式固定对照、评测单位和判定。执行后用 `result-audit` 从逐项结果重算配对正确率或中位数及比值。准备进入写作时，用比较报告的具体指标键验证论断账本。 [评测协议](../research/skills/experiment-plan/references/evaluation-protocol.md) · [比较输入示例](../research/skills/result-audit/references/paired-comparison.md) · [离线演练](walkthrough/COMPARISON.md)
+- **比较论文。** 用 `literature-review-zh` 记录数据版本、基线、指标口径、资源条件和原文位置。同一工作用稳定 ID 保存各版本差异。 [证据比较表](../research/skills/literature-review-zh/references/cs-comparison.md)
+- **找投稿目标。** 目标未定时，用 `paper-pipeline` 根据稿件主张、近期同主题论文和官方收稿范围列候选。选定会议届次及 track 或期刊后，用 `venue-compliance` 核对官方规则。 [投稿候选](../paper/skills/paper-pipeline/references/venue-discovery.md)
+- **诊断章节逻辑。** 对 `paper-polish` 说「先做反向提纲，再指出论断、段落和证据哪里断开」。 [反向提纲](../paper/skills/paper-polish/references/scope-and-tradeoffs.md#reverse-outline-for-section-level-logic)
+
 ## 依赖与排查 {#troubleshooting}
 
 - **技能没有出现。** 确认当前宿主，运行 `install.py --list` 查看选中的包，再检查目标目录中是否有技能的 `SKILL.md`。新开会话使宿主重新发现技能。

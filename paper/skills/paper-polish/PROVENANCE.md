@@ -88,3 +88,12 @@ notices.
 ## nature-skills integration
 
 - Adapted [published-article-patterns.md](https://github.com/Yuan1z0825/nature-skills/blob/14ca69710cae192325395a380e9cdd4ae5d9d0c8/skills/nature-polishing/references/published-article-patterns.md) under the upstream Apache-2.0 license.
+
+
+## ResearchBox workflow updates
+
+The scope, tradeoff and exemplar guidance uses original examples and wording informed by the local anti-defensive-writing (Kiterlin, MIT) and Research Harness sentence-mimic skills.
+
+## General CS research workflows
+
+The optional reverse outline adapts the idea of paragraph-to-argument mapping from the local Research-Paper-Writing-Skills, in original wording governed by ResearchBox's content lock.

@@ -267,6 +267,36 @@ def cmd_check_links(args) -> int:
     return 0
 
 
+def cmd_impact(args) -> int:
+    if not CLAIM_ID.fullmatch(args.claim):
+        raise DataError("impact requires a research claim ID such as C2")
+    manuscript = index_ledger(args.ms_ledger, ["file", "line", "text", "high_impact"], MS_ID)
+    links = read_csv(args.links, ["ms_claim_id", "claim_ref"])
+    visual = read_csv(args.visual_links, ["claim_ref", "artifact", "location"]) if args.visual_links else []
+    linked = set()
+    for link in links:
+        mid, ref = link["ms_claim_id"].strip(), link["claim_ref"].strip()
+        if mid not in manuscript or mid in linked or not CLAIM_ID.fullmatch(ref):
+            raise DataError(f"invalid or duplicate manuscript link: {mid} -> {ref}")
+        linked.add(mid)
+        if ref == args.claim:
+            row = manuscript[mid]
+            print(f"manuscript {mid} {row['file']}:{row['line']} {row['text']}")
+    for mid, row in manuscript.items():
+        if mid not in linked and row["high_impact"].strip() == "Y":
+            print(f"manual {mid} {row['file']}:{row['line']} unlinked high-impact sentence")
+    if not args.visual_links:
+        print("manual review figures, tables and slides without a source map")
+    for row in visual:
+        ref = row["claim_ref"].strip()
+        if ref and not CLAIM_ID.fullmatch(ref):
+            raise DataError(f"invalid visual claim ID: {ref}")
+        if ref == args.claim or not ref:
+            kind = "visual" if ref else "manual"
+            print(f"{kind} {row['artifact']} {row['location']}")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -280,9 +310,14 @@ def main(argv=None) -> int:
     k.add_argument("ms_ledger")
     k.add_argument("links")
     k.add_argument("ledger")
+    impact = sub.add_parser("impact", help="locate uses of a corrected research claim")
+    impact.add_argument("claim")
+    impact.add_argument("ms_ledger")
+    impact.add_argument("links")
+    impact.add_argument("--visual-links")
     args = ap.parse_args(argv)
     try:
-        return {"claims": cmd_claims, "gate": cmd_gate, "check-links": cmd_check_links}[args.cmd](args)
+        return {"claims": cmd_claims, "gate": cmd_gate, "check-links": cmd_check_links, "impact": cmd_impact}[args.cmd](args)
     except (DataError, OSError, UnicodeError, csv.Error) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

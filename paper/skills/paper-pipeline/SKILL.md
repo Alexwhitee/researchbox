@@ -5,7 +5,7 @@ description: >-
   to rebuttal, by detecting the current stage, naming the one skill that fits,
   and enforcing hand-off gates between stages so evidence, citations, and
   claims stay consistent. Use when the user asks where to start, what comes
-  next for the paper, for a full workflow, for help getting a paper submitted,
+  next for the paper, for a full workflow, for 投稿目标未定、选会议、选期刊,
   or is unsure which skill applies.
 license: CC-BY-NC-SA-4.0
 metadata:
@@ -22,6 +22,8 @@ records the decision. It never produces paper content itself. The author
 decides when a gate is passed.
 
 ## When to use
+
+- The user asks which conference, track or journal fits a CS manuscript and has no fixed target. Use [submission target discovery](references/venue-discovery.md).
 
 - The user has a paper project but does not know which skill to run.
 - The user asks for an end-to-end plan, or says "what next".
@@ -71,6 +73,7 @@ decides when a gate is passed.
 | References | `citation-checker` for citations, bibliography and field-by-field checks | a `.bib` or reference list |
 | Statistics | `stats-audit` | results tables and the experimental protocol |
 | Integrity checkpoint | `integrity-audit`, `citation-checker`, `stats-audit` | a complete draft, the claim ledger and the sentence-to-claim links |
+| Submission target discovery | [submission target discovery mode](references/venue-discovery.md) | title, abstract or draft, and no fixed target |
 | Pre-submission | `review-simulator` for manuscript checks or a simulated panel, then `venue-compliance` | a complete draft and a named venue |
 | Re-check a revision | `review-simulator` in re-review mode | the first-round concern ledger and the revised draft |
 | Data and code availability | `submission-package` (data and code availability mode) | the actual repository, access route and restrictions |
@@ -81,6 +84,8 @@ decides when a gate is passed.
 See: references/stage-gates.md
 
 ## Checkpoints and the review loop
+
+During internal review, ask which observed or credible counterexample would narrow each central claim and what evidence could discriminate it. For group-meeting feedback, keep each item in the existing revision record as edit manuscript, run a specific experiment, or clarify the explanation. Link affected claims and route new experiments through the existing evidence chain. Use the latest correction entries when reviewing manuscript sentences and the related visual materials.
 
 Two integrity checkpoints bracket the review loop: pre-review (before any simulated or
 real review) and pre-final (after the last revision). Each is a set of checks run by the

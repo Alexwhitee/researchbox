@@ -30,6 +30,9 @@ exits 0 when a manifest was written, 2 on a refused or invalid request. validate
 
 import argparse
 import hashlib
+import re
+import shlex
+import threading
 import importlib.metadata
 import json
 import os
@@ -157,6 +160,39 @@ def check_card(card):
     return problems
 
 
+def run_managed(args, command, run_id):
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "shared"))
+    from runtime_runner import run_persistent_command
+
+    finished = threading.Event()
+    runtime_root = Path(args.runtime_root)
+
+    def relay_stop():
+        while not finished.wait(0.1):
+            if args.stop_file and Path(args.stop_file).exists():
+                cancel = runtime_root / run_id / "CANCEL"
+                if cancel.parent.is_dir():
+                    cancel.touch()
+                    return
+
+    if args.stop_file and Path(args.stop_file).exists():
+        return "[STOP requested before launch]\n", 130, False
+    watcher = threading.Thread(target=relay_stop, daemon=True)
+    watcher.start()
+    try:
+        result = run_persistent_command(repo=Path.cwd(), command=shlex.join(command),
+                                        timeout=args.timeout_seconds, runtime_root=runtime_root,
+                                        run_id=run_id)
+    finally:
+        finished.set()
+        watcher.join()
+    status = result["runtime_status"]
+    exit_code = {"timed_out": 124, "cancelled": 130, "blocked": 127}.get(status, result.get("returncode"))
+    output = f"[managed runtime: {runtime_root / run_id}; status: {status}]\n"
+    output += (result.get("stdout") or "") + (result.get("stderr") or "")
+    return output, exit_code if type(exit_code) is int else 1, status == "timed_out"
+
+
 def do_run(args):
     command = args.command[1:] if args.command and args.command[0] == "--" else args.command
     if not command:
@@ -167,17 +203,24 @@ def do_run(args):
         raise RunError("refusing to run: " + "; ".join(problems))
     card_bytes = Path(args.card).read_bytes()
     exp_id = str(card["experiment_id"])
-    run_id = f"run-{uuid.uuid4().hex[:12]}"
+    run_id = args.run_id or f"run-{uuid.uuid4().hex[:12]}"
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", run_id):
+        raise RunError("invalid run ID")
+    if args.runtime_root and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", exp_id):
+        raise RunError("invalid managed experiment ID")
     run_dir = Path(args.run_root) / exp_id / run_id
     run_dir.mkdir(parents=True, exist_ok=False)
     log_path = run_dir / "run.log"
 
     started = now_iso()
     try:
-        done = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                              text=True, encoding="utf-8", errors="replace", timeout=args.timeout_seconds,
-                              shell=False, check=False)
-        output, exit_code, timed_out = done.stdout, done.returncode, False
+        if args.runtime_root:
+            output, exit_code, timed_out = run_managed(args, command, run_id)
+        else:
+            done = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  text=True, encoding="utf-8", errors="replace", timeout=args.timeout_seconds,
+                                  shell=False, check=False)
+            output, exit_code, timed_out = done.stdout, done.returncode, False
     except subprocess.TimeoutExpired as e:
         partial = e.stdout.decode("utf-8", "replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
         output, exit_code, timed_out = partial + "\n[TIMEOUT]\n", 124, True
@@ -231,7 +274,11 @@ def do_run(args):
     errors = validate_manifest(manifest)
     if errors:
         raise RunError("internal error, manifest invalid: " + "; ".join(errors))
-    mpath.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+    if args.runtime_root:
+        from runtime_runner import atomic_write_json
+        atomic_write_json(mpath, manifest)
+    else:
+        mpath.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
     print(mpath)
     print(f"exit_code={exit_code} timed_out={timed_out} completeness={manifest['manifest_completeness']}")
     for m in missing:
@@ -328,6 +375,9 @@ def main(argv=None):
     r.add_argument("--metric-file", action="append", default=[], help="raw metrics file to hash (repeatable)")
     r.add_argument("--artifact", action="append", default=[], help="other output file to hash (repeatable)")
     r.add_argument("--timeout-seconds", type=int, default=3600)
+    r.add_argument("--run-id", help="caller-reserved run ID")
+    r.add_argument("--runtime-root", help="managed runtime state, process-tree timeout and cancellation")
+    r.add_argument("--stop-file", help="cancellation marker for the managed runtime")
     r.add_argument("command", nargs=argparse.REMAINDER, help="-- then the command to run")
     v = sub.add_parser("validate", help="check a run manifest")
     v.add_argument("manifest")

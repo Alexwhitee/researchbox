@@ -181,6 +181,8 @@ def validate_manifest(manifest):
     mp = manifest.get("max_parallel", len(gpus) if gpus else 0)
     if not isinstance(mp, int) or mp < 1:
         errors.append("`max_parallel` must be a positive integer")
+    if manifest.get("strict") and (type(manifest.get("deadline_epoch")) is not int or not manifest.get("stop_file")):
+        errors.append("strict queues require an integer deadline_epoch and a stop_file")
     for p in phases:
         pname = p.get("name")
         jobs = p.get("jobs", [])
@@ -358,6 +360,33 @@ def launch_job(job, gpu, conda_env, cwd, log_dir, conda_hook):
     return screen_name, (int(pid) if pid.isdigit() else None)
 
 
+def exit_receipt(job, log_dir):
+    return Path(log_dir) / f"{job['id']}.exit"
+
+
+def launch_strict_job(job, gpu, conda_env, cwd, log_dir, conda_hook):
+    receipt = exit_receipt(job, log_dir)
+    log = shlex.quote(str(Path(log_dir) / f"{job['id']}.log"))
+    command = job["cmd"].replace("${GPU}", str(gpu))
+    full = (f"( cd {shlex.quote(cwd)} && {conda_hook} && conda activate {shlex.quote(conda_env)} && "
+            f"export CUDA_VISIBLE_DEVICES={gpu} && {command} ) > {log} 2>&1; "
+            f"printf '%s\\n' \"$?\" > {shlex.quote(str(receipt) + '.tmp')} && "
+            f"mv {shlex.quote(str(receipt) + '.tmp')} {shlex.quote(str(receipt))}")
+    _, rc = run(f"screen -dmS {shlex.quote(job['screen_name'])} bash -c {shlex.quote(full)}")
+    if rc:
+        raise RuntimeError("could not start strict screen session")
+
+
+def strict_job_status(job, log_dir, cwd):
+    if screen_exists(job["screen_name"]):
+        return "running", None
+    receipt = exit_receipt(job, log_dir)
+    if receipt.is_file() and receipt.read_text(encoding="utf-8").strip() == "0":
+        if (Path(cwd) / job["expected_output"]).is_file():
+            return "completed", None
+    return "stuck", "no successful exit and fresh output for this job"
+
+
 def job_status_check(job, log_dir, cwd):
     """Return (new_status, error) for a running job."""
     screen_name = job["screen_name"]
@@ -395,18 +424,21 @@ def step(manifest, state, state_file, log_dir):
     gpu_free_threshold = manifest.get("gpu_free_threshold_mib", DEFAULT_GPU_FREE_THRESHOLD_MIB)
     oom_delay = manifest.get("oom_retry", {}).get("delay", 120)
     max_oom_attempts = manifest.get("oom_retry", {}).get("max_attempts", 3)
+    strict = manifest.get("strict", False)
+    stopped = strict and (Path(manifest["stop_file"]).exists() or time.time() >= manifest["deadline_epoch"])
 
     # 1. poll running jobs
     for job in state["jobs"]:
         if job["status"] != "running":
             continue
-        new_status, err = job_status_check(job, log_dir, cwd)
+        checker = strict_job_status if strict else job_status_check
+        new_status, err = checker(job, log_dir, cwd)
         if new_status == "running":
             continue
         job["status"] = new_status
         job["error"] = err
         job["completed"] = now()
-        if job["screen_name"]:
+        if not strict and job["screen_name"]:
             kill_screen(job["screen_name"])
 
     # 2. park non-OOM failures; requeue OOM failures after the delay
@@ -425,6 +457,12 @@ def step(manifest, state, state_file, log_dir):
                 job["status"] = "pending"
 
     # 3. launch new jobs, never two on one GPU
+    if strict:
+        failed_phases = {p["name"] for p in state["phases"] if p["status"] == "failed"}
+        blocked_phases = {p["name"] for p in state["phases"] if failed_phases.intersection(p["depends_on"])}
+        for job in state["jobs"]:
+            if job["status"] == "pending" and (stopped or job["phase"] in blocked_phases):
+                job.update(status="stuck", error="stop/deadline" if stopped else "dependency failed")
     running = [j for j in state["jobs"] if j["status"] == "running"]
     pending = pending_jobs_in_active_phases(state, manifest)
     taken = {j["gpu"] for j in running if j.get("gpu") is not None}
@@ -432,6 +470,17 @@ def step(manifest, state, state_file, log_dir):
     slots = min(max_parallel - len(running), len(free), len(pending))
     for i in range(max(slots, 0)):
         job, gpu = pending[i], free[i]
+        if strict:
+            if Path(manifest["stop_file"]).exists() or time.time() >= manifest["deadline_epoch"]:
+                break
+            name = f"EQ_{job['id']}"
+            if (Path(cwd) / job["expected_output"]).exists() or exit_receipt(job, log_dir).exists() or screen_exists(name):
+                job.update(status="stuck", error="existing output, exit receipt or screen")
+                continue
+            job.update(status="running", gpu=gpu, screen_name=name, attempts=1, started=now(), error=None)
+            save_state(state, state_file)
+            launch_strict_job(job, gpu, conda_env, cwd, log_dir, conda_hook)
+            continue
         screen_name, pid = launch_job(job, gpu, conda_env, cwd, log_dir, conda_hook)
         job.update(status="running", gpu=gpu, screen_name=screen_name, pid=pid,
                    attempts=job["attempts"] + 1, started=now(), error=None)
@@ -439,7 +488,8 @@ def step(manifest, state, state_file, log_dir):
     # 4. phase status
     for phase in state["phases"]:
         if phase_complete(phase["name"], state):
-            phase["status"] = "completed"
+            failed = strict and any(j["phase"] == phase["name"] and j["status"] != "completed" for j in state["jobs"])
+            phase["status"] = "failed" if failed else "completed"
         elif any(j["status"] == "running" for j in state["jobs"] if j.get("phase") == phase["name"]):
             phase["status"] = "running"
 
@@ -448,6 +498,31 @@ def step(manifest, state, state_file, log_dir):
 
 def all_done(state):
     return all(j["status"] in TERMINAL for j in state["jobs"])
+
+
+def run_queue(args, manifest, log_dir):
+    state = load_state(args.state, manifest)
+    if manifest.get("strict"):
+        from hashlib import sha256
+        fingerprint = sha256(Path(args.manifest).read_bytes()).hexdigest()
+        if Path(args.state).exists() and state["meta"].get("manifest_sha256") != fingerprint:
+            raise ValueError("strict queue manifest changed")
+        state["meta"]["manifest_sha256"] = fingerprint
+    assign_jobs_to_phases(manifest, state)
+    save_state(state, args.state)
+
+    print(f"[{now()}] Queue manager started with {len(state['jobs'])} jobs", flush=True)
+    while not all_done(state):
+        try:
+            step(manifest, state, args.state, log_dir)
+        except Exception as e:
+            if manifest.get("strict"):
+                raise
+            print(f"[{now()}] Step error: {e}", flush=True)
+        if not all_done(state):
+            time.sleep(args.poll)
+    print(f"[{now()}] All jobs done")
+    return int(bool(manifest.get("strict") and any(j["status"] != "completed" for j in state["jobs"])))
 
 
 def main(argv=None):
@@ -481,23 +556,16 @@ def main(argv=None):
     log_dir = args.log_dir or manifest.get("cwd", ".")
     Path(log_dir).mkdir(parents=True, exist_ok=True)
 
-    state = load_state(args.state, manifest)
-    assign_jobs_to_phases(manifest, state)
-    save_state(state, args.state)
-
-    print(f"[{now()}] Queue manager started with {len(state['jobs'])} jobs")
-    sys.stdout.flush()
-
-    while not all_done(state):
+    if not manifest.get("strict"):
+        return run_queue(args, manifest, log_dir)
+    import fcntl
+    with open(args.state + ".lock", "a", encoding="utf-8") as lock:
         try:
-            step(manifest, state, args.state, log_dir)
-        except Exception as e:
-            print(f"[{now()}] Step error: {e}")
-            sys.stdout.flush()
-        time.sleep(args.poll)
-
-    print(f"[{now()}] All jobs done")
-    return 0
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return run_queue(args, manifest, log_dir)
+        except (OSError, ValueError, RuntimeError) as exc:
+            print(f"Strict queue paused: {exc}", file=sys.stderr)
+            return 2
 
 
 if __name__ == "__main__":

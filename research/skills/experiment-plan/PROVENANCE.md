@@ -51,3 +51,12 @@ manifest and language protocols and the `/research-refine` composition chain of 
 ## Chain integration (2026-11)
 
 - Start from the paper contract's Claims table when one exists and keep its ids C1.. (one added paragraph in Core procedure step 1).
+
+
+## ResearchBox workflow updates
+
+The protocol amendment checklist was informed by the local Research Harness autoresearch-loop. The checklist uses the existing ResearchBox card lifecycle.
+
+## General CS research workflows
+
+The optional general CS evaluation protocol uses original guidance built on the existing experiment card. AERS supplied the idea of pairing numeric acceptance with behavior checks.
