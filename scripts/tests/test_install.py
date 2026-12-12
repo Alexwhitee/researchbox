@@ -46,9 +46,29 @@ def test_shared_sync_catches_exploration_runtime_drift(tmp_path):
     cmd = [sys.executable, "scripts/check_shared_sync.py"]
     subprocess.run(cmd, cwd=tmp_path, check=True)
     copy = tmp_path / "skills/research-explore/scripts/shared/scripts/runtime_runner.py"
-    copy.write_text("# changed")
-    check = subprocess.run(cmd, cwd=tmp_path, capture_output=True, text=True)
-    assert check.returncode == 1 and "out of sync: research-explore" in check.stdout
+    def failure(message):
+        check = subprocess.run(cmd, cwd=tmp_path, capture_output=True, text=True)
+        assert check.returncode == 1 and message in check.stdout
+
+    for path in (copy, tmp_path / "skills/experiment-run/scripts/shared/runtime_runner.py",
+                 copy.with_name("model_adapter.py")):
+        saved = path.read_bytes()
+        path.write_text("# changed")
+        failure("out of sync: " + path.relative_to(tmp_path / "skills").as_posix())
+        path.unlink()
+        failure("copy missing:")
+        path.write_bytes(saved)
+    new = tmp_path / "skills/another/scripts/shared/runtime_runner.py"
+    new.parent.mkdir(parents=True)
+    shutil.copyfile(copy, new)
+    failure("unregistered shared copy")
+    new.unlink()
+    note = tmp_path / "skills/research-explore/references/explore-variant-spec.md"
+    body = note.read_text()
+    note.write_text("<!-- Another header -->\n" + body.split("-->", 1)[-1].lstrip("\n"))
+    subprocess.run(cmd, cwd=tmp_path, check=True)
+    note.write_text("new body")
+    failure("out of sync: research-explore/references")
 
 
 def test_strict_preflight_and_fresh_repeat(monkeypatch, tmp_path, capsys):
