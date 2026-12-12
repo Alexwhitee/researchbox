@@ -38,6 +38,33 @@ def sha(path):
     return h.hexdigest()
 
 
+def verification_hash():
+    """Return a fresh per-verification reader. Never reuse digests across actions."""
+    seen = {}
+
+    def identity(path):
+        st = path.stat()
+        return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+
+    def file_hash(path):
+        path = Path(path)
+        before = identity(path)
+        if path not in seen:
+            value = sha(path)
+            require(before == identity(path), f"changed input during verification: {path.name}")
+            seen[path] = before, value
+        stamp, value = seen[path]
+        require(stamp == before, f"changed input during verification: {path.name}")
+        return value
+
+    def finish():
+        for path, (stamp, _) in seen.items():
+            require(identity(path) == stamp, f"changed input during verification: {path.name}")
+
+    file_hash.finish = finish
+    return file_hash
+
+
 def read(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
@@ -182,7 +209,7 @@ def artifact(root, name):
     return {"path": name, "sha256": sha(local(root, name))}
 
 
-def verify(root, record):
+def verify(root, record, file_hash=sha):
     path = local(root, record["path"])
-    require(sha(path) == record["sha256"], f"changed input: {record['path']}")
+    require(file_hash(path) == record["sha256"], f"changed input: {record['path']}")
     return path

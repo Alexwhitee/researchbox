@@ -32,6 +32,7 @@ import re
 import sys
 from pathlib import Path
 
+MANAGED_PAIR_VERSION = 1
 NUM = re.compile(r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?")
 METRIC_NAME = re.compile(
     r"(metric|score|accuracy|acc|f1|auc|bleu|rouge|loss|error|mae|mse|rmse|precision|recall|iou|map|eval|"

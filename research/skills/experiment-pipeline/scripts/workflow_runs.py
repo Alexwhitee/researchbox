@@ -6,6 +6,7 @@ from contextlib import redirect_stdout
 import copy
 import hashlib
 import io
+import inspect
 import math
 import os
 from pathlib import Path
@@ -15,7 +16,8 @@ import socket
 import sys
 import time
 
-from workflow_state import artifact, digest, local, locked, log, now, read, require, sha, verify, write
+from workflow_data import dataset, independent
+from workflow_state import artifact, digest, local, locked, log, now, read, require, sha, verification_hash, verify, write
 from workflow_policy import (SCRIPTS, UNITS, check_action, contract, covered, limits, metric, verify_idea)
 import run_manifest as runner
 import validate_cards as cards
@@ -90,19 +92,34 @@ def projected(root, s):
 
 
 def criterion(protocol, cid):
-    return protocol.get("formal", {}).get(cid, dict(metric=protocol["metric"], direction=protocol["direction"]))
+    default = dict(metric=protocol["metric"], direction=protocol["direction"])
+    if protocol.get("scale") == "fraction":
+        default["fraction"] = True
+    return protocol.get("formal", {}).get(cid, default)
+
+
+def paired_tool():
+    try:
+        import audit_scan
+        import comparison_audit
+    except ImportError as exc:
+        raise ValueError("install result-audit before approving a paired job") from exc
+    require(all(getattr(tool, "MANAGED_PAIR_VERSION", None) == 1 for tool in (audit_scan, comparison_audit)),
+            "incompatible result-audit: install matching audit_scan.py and comparison_audit.py")
+    return comparison_audit
 
 
 def freeze_pair(root, scope, pair):
-    from comparison_audit import CONTROLS, read_table
+    audit = paired_tool()
+    read_table = audit.read_table
 
     def units(name):
         require(name in scope["data"], "unit list outside authorized scope")
         return artifact(root, name)
 
     mode, controls = pair["metric"], pair["controls"]
-    require(mode in CONTROLS and isinstance(controls, dict)
-            and all(controls.get(k) not in (None, "") for k in CONTROLS[mode]), "missing paired controls")
+    require(mode in audit.CONTROLS and isinstance(controls, dict)
+            and all(controls.get(k) not in (None, "") for k in audit.CONTROLS[mode]), "missing paired controls")
     expected = units(pair["evaluation_units"])
     ids = set(read_table(verify(root, expected), ["unit_id"]))
     selections = []
@@ -121,7 +138,7 @@ def pair_files(pair):
 
 def evaluations(batch, *, completed=False):
     # New labels, card IDs, timeouts or seeds do not make the same evaluation informative again.
-    return {(job["claim_id"], batch["data"]["sha256"], tuple(job["argv"]))
+    return {(job["claim_id"], batch.get("dataset_hash", batch["data"]["sha256"]), tuple(job["argv"]))
             for job in batch["jobs"] if not completed or job["status"] == "success"}
 
 
@@ -134,6 +151,7 @@ def check_supplement(s, spec):
 
 
 def check_inputs(root, s, spec):
+    file_hash = verification_hash()
     require(spec["context"] == digest([s["project_id"], s["round"], s["scope"], s["protocol"],
                                        s["artifacts"]["contract"], s["artifacts"]["inventory"]]),
             "authorization context changed")
@@ -141,13 +159,16 @@ def check_inputs(root, s, spec):
     if s.get("idea_dir"):
         verify_idea(root, s)
     check_snapshot(root, spec["snapshot"])
-    verify(root, spec["data"])
+    verify(root, spec["data"], file_hash)
+    if spec.get("units"):
+        verify(root, spec["units"], file_hash)
     plan = projected(root, s)
     index = {c["id"]: c for c in plan["cards"]}
     for j in spec["jobs"]:
         if j.get("paired"):
+            paired_tool()
             for entry in pair_files(j["paired"]):
-                verify(root, entry)
+                verify(root, entry, file_hash)
         c = index[j["card_id"]]
         require(j["version"] == cards.card_revision(c), "card changed; request a new batch")
         for dep in c["dependencies"]:
@@ -156,23 +177,30 @@ def check_inputs(root, s, spec):
                 verify(root, s["artifacts"]["ledger"])
                 require(index[dep]["claim_id"] in s["writable"], "main result has not unlocked ablation")
     if spec["kind"] in FORMAL:
+        if "data_identity" not in spec:
+            identity, ids = dataset(root, spec["data"], spec.get("units"), file_hash)
+            trials = [b for b in s["batches"] if b["kind"] in TRIAL and b["status"] == "success"]
+            independent(root, trials, identity, ids, file_hash)
         require(s["checks"].get("pilot") == spec["snapshot"]["sha256"]
                 and s["checks"].get("smoke") == spec["snapshot"]["sha256"], "missing smoke or pilot")
         require(s["checks"].get("protocol") == digest([s["protocol"], s["artifacts"]["contract"]]),
                 "trial protocol changed")
         for b in s["batches"]:
             if b["kind"] in TRIAL and b["status"] == "success" and b["round"] == s["round"]:
-                verify(root, b["data"])
+                verify(root, b["data"], file_hash)
+                if b.get("units"):
+                    verify(root, b["units"], file_hash)
                 for j in b["jobs"]:
-                    verify(root, j["metrics"])
-                    verify(root, j["manifest"])
+                    verify(root, j["metrics"], file_hash)
+                    verify(root, j["manifest"], file_hash)
                     require(j["version"] == cards.card_revision(index[j["card_id"]]), "trial card changed")
-                    validate_result(root, b, j, receipt(root, b, j))
+                    validate_result(root, b, j, receipt(root, b, j), file_hash)
         if spec["kind"] == "supplement":
             check_supplement(s, spec)
             for name in ("audit", "ledger"):
                 verify(root, s["artifacts"][name])
-            formal_sources(root, s)
+            formal_sources(root, s, file_hash)
+    file_hash.finish()
     return plan
 
 
@@ -187,7 +215,18 @@ def prepare(root, s, data):
     require(s.get("trial_allowed") and not forbidden.intersection(actions | {"dispatch"}), "outside user scope")
     require(data["data"] in scope.get("data", []), "data outside authorized scope")
     source = artifact(root, data["data"])
-    require(verify(root, source).stat().st_size > 0, "empty data")
+    require(local(root, source["path"]).stat().st_size > 0, "empty data")
+    units = None
+    lists = {j["paired"]["evaluation_units"] for j in data["jobs"] if "paired" in j}
+    if "evaluation_units" in data:
+        lists.add(data["evaluation_units"])
+    if lists:
+        require(len(lists) == 1 and lists <= set(scope["data"]), "inconsistent or unauthorized unit list")
+        units = artifact(root, lists.pop())
+    file_hash = verification_hash()
+    identity, ids = dataset(root, source, units, file_hash)
+    dataset_hash = identity.get("canonical", identity.get("compact", source["sha256"]))
+    checked_units = False
     split = data["split"]
     require(isinstance(split, str) and split.strip(), "missing split")
     if kind in TRIAL:
@@ -197,6 +236,8 @@ def prepare(root, s, data):
         require(data.get("independent") is True and split.lower() not in ("train", "validation", "dev", "val", "pilot")
                 and all(b["data"]["sha256"] != source["sha256"] for b in s["batches"] if b["kind"] in TRIAL),
                 "need an independent evaluation set")
+        trials = [b for b in s["batches"] if b["kind"] in TRIAL and b["status"] == "success"]
+        checked_units = independent(root, trials, identity, ids, file_hash)
     require(not set(data["sources"]).intersection(scope.get("data", [])), "data must stay outside source snapshot")
     snap = snapshot(root, data["sources"])
     gpu = data.get("gpu", False)
@@ -270,6 +311,8 @@ def prepare(root, s, data):
                 snapshot=snap, cost=limits(dict(wall_seconds=total, gpu_seconds=total if gpu else 0)),
                 context=digest([s["project_id"], s["round"], scope, s["protocol"],
                                 s["artifacts"]["contract"], s["artifacts"]["inventory"]]))
+    file_hash.finish()
+    spec.update(dataset_hash=dataset_hash, data_identity=identity, units=units, checked_units=checked_units)
     check_inputs(root, s, spec)
     return spec
 
@@ -289,6 +332,8 @@ def grant(root, s, spec, decision):
         card.update(split=spec["split"], workflow=dict(project=s["project_id"], batch=batch["id"],
                     fingerprint=batch["fingerprint"], run_id=j["id"], gpu=spec["gpu"], seed=j["seed"],
                     data=spec["data"], source=spec["snapshot"]["sha256"], argv=j["argv"], timeout_seconds=j["seconds"]))
+        if spec.get("units"):
+            card["workflow"]["units"] = spec["units"]
         card["workflow"]["criterion"] = criterion(s["protocol"], j["claim_id"])
         if "paired" in j:
             card["workflow"]["paired"] = j["paired"]
@@ -323,11 +368,18 @@ def receipt(root, batch, job):
     return result
 
 
-def validate_result(root, batch, job, result):
+def manifest_errors(root, result, file_hash):
+    # A retained older experiment-run can still perform full checks without digest reuse.
+    options = {"file_hash": file_hash} if "file_hash" in inspect.signature(runner.validate_manifest).parameters else {}
+    return runner.validate_manifest(result, check_files=True, base=root, **options)
+
+
+def validate_result(root, batch, job, result, file_hash=None):
+    file_hash = file_hash or verification_hash()
     require(type(result["exit_code"]) is int and result["exit_code"] == 0 and result["timed_out"] is False,
             f"child exit {result['exit_code']}")
-    verify(root, batch["data"])
-    errors = runner.validate_manifest(result, check_files=True, base=root)
+    verify(root, batch["data"], file_hash)
+    errors = manifest_errors(root, result, file_hash)
     require(not errors and result["manifest_completeness"] == "COMPLETE", f"incomplete receipt: {errors}")
     name = (paths(job) / "metrics.json").as_posix()
     obj = read(local(root, name))
@@ -335,11 +387,11 @@ def validate_result(root, batch, job, result):
     require(obj["split"] == batch["split"] and type(obj["n"]) is int and obj["n"] > 0
             and type(obj.get("seed")) is type(job["seed"]) and obj.get("seed") == job["seed"],
             "wrong split, seed or sample count")
-    card = read(verify(root, job["card"]))
+    card = read(verify(root, job["card"], file_hash))
     if job.get("paired"):
         require(job["paired"] == card["workflow"]["paired"], "paired plan changed")
         for entry in pair_files(job["paired"]):
-            verify(root, entry)
+            verify(root, entry, file_hash)
         for arm in ("baseline", "candidate"):
             raw = (paths(job) / (arm + ".csv")).as_posix()
             require(any(a["path"] == raw and a["kind"] == "metrics" for a in result["artifacts"]),
@@ -351,7 +403,7 @@ def validate_result(root, batch, job, result):
         require(type(steps) is int and 0 < steps <= completion["max_steps"], "invalid training steps")
     for key in card["metrics"]:
         metric(obj, key)
-    return artifact(root, name)
+    return dict(path=name, sha256=file_hash(local(root, name)))
 
 
 def reconcile(root, s):
@@ -400,6 +452,8 @@ def reconcile(root, s):
         passed = all(j["status"] == "success" for j in batch["jobs"])
         batch["status"] = "success" if passed else "failed"
         s.update(stage="verify" if batch["kind"] in TRIAL else "audit", grant=None)
+        if batch["kind"] in FORMAL:
+            s.update(writable={}, sufficient=False)
         log(s, "run", "system", batch["status"], batch["id"], batch["fingerprint"],
             f"[运行卡](runs/_batches/{batch['id']}/)")
 
@@ -551,47 +605,64 @@ def dispatch(root, bid, revision=None):
             break
 
 
-def formal_sources(root, s):
+def formal_sources(root, s, file_hash=None):
+    file_hash = file_hash or verification_hash()
     registered = {}
     for b in s["batches"]:
-        if b["kind"] not in FORMAL or b["round"] != s["round"] or b["status"] not in ("success", "failed"):
+        if b["round"] != s["round"] or b["status"] not in ("success", "failed"):
             continue
-        verify(root, b["data"])
-        for prior in s["batches"]:
-            if prior["kind"] in TRIAL and prior["round"] == b["round"] and prior["status"] == "success":
-                verify(root, prior["data"])
+        if b["kind"] in TRIAL and b["status"] != "success":
+            continue
+        verify(root, b["data"], file_hash)
+        if b.get("units"):
+            verify(root, b["units"], file_hash)
+        if b["kind"] not in FORMAL:
+            continue
+        checked = b.get("checked_units", False)
+        if "data_identity" not in b:
+            identity, ids = dataset(root, b["data"], b.get("units"), file_hash)
+            trials = [prior for prior in s["batches"] if prior["kind"] in TRIAL and prior["status"] == "success"]
+            checked = independent(root, trials, identity, ids, file_hash)
         for j in b["jobs"]:
             if j["status"] != "success":
                 continue
+            if j.get("paired"):
+                paired_tool()
             if b["gpu"]:
                 exit_file = local(root, f"runs/_batches/{b['id']}/{j['id']}.exit")
                 require(exit_file.read_text().strip() == "0", "strict queue exit changed")
-            verify(root, j["manifest"])
+            verify(root, j["manifest"], file_hash)
             result = receipt(root, b, j)
-            metrics = validate_result(root, b, j, result)
+            metrics = validate_result(root, b, j, result, file_hash)
             require(metrics == j["metrics"], "raw metrics changed; re-audit")
-            card = read(verify(root, j["card"]))
+            card = read(verify(root, j["card"], file_hash))
             require(card["paper_evidence_eligible"] is True, "preliminary result")
             rule = criterion(s["protocol"], j["claim_id"])
             require(card["workflow"].get("criterion", rule) == rule, "formal criterion changed")
             registered.setdefault(j["claim_id"], {})[metrics["path"]] = dict(
-                seed=j["seed"], metrics=card["metrics"], manifest=j["manifest"]["path"],
-                paired=bool(j.get("paired")), criterion=rule)
+                seed=j["seed"], card=j["card_id"], metrics=card["metrics"], manifest=j["manifest"]["path"],
+                paired=bool(j.get("paired")), checked_units=checked, criterion=rule)
     for entry in s.get("imports", []):
-        result = read(verify(root, entry))
+        result = read(verify(root, entry, file_hash))
         if result.get("schema_version") == "1.1":
-            card = read(verify(root, dict(path=result["card_path"], sha256=result["card_sha256"])))
+            card = read(verify(root, dict(path=result["card_path"], sha256=result["card_sha256"]), file_hash))
             source = card["workflow"]["data"]
+            if card["workflow"].get("paired"):
+                paired_tool()
+                for ref in pair_files(card["workflow"]["paired"]):
+                    verify(root, ref, file_hash)
+            if card["workflow"].get("units"):
+                verify(root, card["workflow"]["units"], file_hash)
             if not local(root, source["path"]).is_file():
                 require(not s.get("evidence"), "source input missing since audit")
                 continue
-            verify(root, source)
+            verify(root, source, file_hash)
         for name in [result["environment_path"], *(a["path"] for a in result["artifacts"])]:
             local(root, name)
-        errors = runner.validate_manifest(result, check_files=True, base=root)
+        errors = manifest_errors(root, result, file_hash)
         require(not errors and result["exit_code"] == 0 and result["timed_out"] is False
                 and result["manifest_completeness"] == "COMPLETE", "incomplete imported run")
-        card = read(verify(root, dict(path=result["card_path"], sha256=result["card_sha256"])))
+        card = read(verify(root, dict(path=result["card_path"], sha256=result["card_sha256"]), file_hash))
         require(not runner.check_card(card) and card["paper_evidence_eligible"] is True
                 and result["experiment_id"] == card["experiment_id"]
                 and result["configuration_identity"]["card_revision"] == card["card_revision"], "invalid import")
@@ -604,8 +675,10 @@ def formal_sources(root, s):
                 binding = card.get("workflow", {})
                 if binding.get("paired") and Path(a["path"]).name != "metrics.json":
                     continue
-                verify(root, a)
+                verify(root, a, file_hash)
                 registered.setdefault(card["claim_id"], {})[a["path"]] = dict(
-                    seed=binding.get("seed", result["run_id"]), metrics=card["metrics"], manifest=entry["path"],
+                    seed=binding.get("seed", result["run_id"]), card=result["experiment_id"],
+                    metrics=card["metrics"], manifest=entry["path"],
                     paired=bool(binding.get("paired")), criterion=binding.get("criterion"))
+    file_hash.finish()
     return registered

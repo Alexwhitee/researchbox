@@ -14,6 +14,7 @@ import subprocess
 import sys
 
 
+MANAGED_PAIR_VERSION = 1
 REPORT_FORMAT = "researchbox-comparison-v1"
 CONTROLS = {
     "accuracy": ("dataset_version", "metric_definition", "tuning_budget"),
@@ -114,8 +115,15 @@ def compare(spec_path, root):
         if status == "FAIL" or report["status"] == "PASS":
             report["status"] = status
 
+    stamps = {}
+
     def source(path):
-        report["sources"][path.relative_to(root).as_posix()] = sha256(path)
+        st = path.stat()
+        stamp = st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+        if path not in stamps:
+            stamps[path] = stamp
+            report["sources"][path.relative_to(root).as_posix()] = sha256(path)
+        require(stamps[path] == stamp, f"{path.name} changed during comparison")
         return path
 
     def checked(label, callback):
@@ -127,12 +135,14 @@ def compare(spec_path, root):
             finding("FAIL", label, str(exc))
         return None
 
+    checked_manifests = set()
+
     def check_arm(name, contract, unit_path, keys, mode, split):
         arm = contract[name]
         manifest_path = source(project_file(root, arm["manifest"]))
         raw_path = source(project_file(root, arm["results"]))
         run = read_object(manifest_path)
-        if run.get("schema_version") == "1.1":
+        if run.get("schema_version") == "1.1" and manifest_path not in checked_manifests:
             checker = Path(__file__).resolve().parents[2] / "experiment-run/scripts/run_manifest.py"
             if not checker.is_file():
                 finding("WARN", name, "install experiment-run to verify snapshot and data identity")
@@ -140,6 +150,7 @@ def compare(spec_path, root):
                 result = subprocess.run([sys.executable, "-I", str(checker), "validate", str(manifest_path),
                                          "--base", str(root), "--check-files"], capture_output=True, text=True)
                 require(result.returncode == 0, "snapshot, execution card, data or registered outputs changed")
+                checked_manifests.add(manifest_path)
         require(run["experiment_id"] == contract["experiment_id"], "run belongs to a different experiment card")
         require(type(run["exit_code"]) is int and run["exit_code"] == 0 and run["timed_out"] is False,
                 "run failed, timed out, or lacks a successful exit")
@@ -251,6 +262,8 @@ def compare(spec_path, root):
                     and math.isclose(value, c) and math.isclose(summary["baseline"], b),
                     "paired measurements differ from registered summary")
         report["paired_units"] = len(expected)
+        for path in stamps:
+            source(path)
         report["eligible_for_formal"] = purpose == "final" and report["status"] == "PASS"
 
     checked("protocol", calculate)
