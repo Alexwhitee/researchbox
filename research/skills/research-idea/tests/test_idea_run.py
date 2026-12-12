@@ -56,9 +56,14 @@ def keep(cid="I1"):
 
 
 def review(cid="I1", number=1, channel="peer"):
+    findings = [
+        ("规模效应仍待分层验证", "标注噪声足以解释", "加入固定标注的对照"),
+        ("随机分组也可能产生翻转", "簇大小可能是混杂因素", "保持簇大小并打乱分组"),
+        ("重复训练的成本过高", "小样本波动可能改变排序", "优先在预算内重采样冻结预测"),
+    ]
+    finding, counter, resolution = findings[number - 1]
     return {"candidate_id": cid, "round": number, "channel": channel, "refs": ["R1"],
-            "finding": "规模效应仍待分层验证", "counterargument": "标注噪声足以解释",
-            "resolution": "加入固定标注的对照"}
+            "finding": finding, "counterargument": counter, "resolution": resolution}
 
 
 def report_text():
@@ -84,6 +89,14 @@ class RunTests(unittest.TestCase):
         for i in range(1, 4):
             result = self.do("review", **review(number=i))
         self.assertTrue(result["claim_eligible"])
+
+    def test_repeated_peer_report_cannot_fill_another_round(self):
+        self.do("decide", **keep())
+        self.do("review", **review())
+        duplicate = dict(review(), round=2, finding="  " + review()["finding"] + "。")
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            self.do("review", **duplicate)
+        self.assertFalse(self.do()["claim_eligible"])
 
     def test_graph_direction_shared_seed_and_duplicate_edges(self):
         other = read(self.root, "network.json")

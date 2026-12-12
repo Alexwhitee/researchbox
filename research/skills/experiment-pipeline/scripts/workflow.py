@@ -316,9 +316,8 @@ def analyze(root, s, data):
         gap = proposal["gap"]
         require(gap["claim_id"] in contract(root, s) and gap["missing"] and gap["changes_if"],
                 "specify a testable gap")
-        fingerprint = digest([gap["claim_id"], " ".join(gap["missing"].casefold().split())])
         primary = contract(root, s)[gap["claim_id"]]["primary"].lower() == "true"
-        if ((primary or "G4" in s["human_gates"]) and fingerprint not in s["gaps"] and proposal.get("same_method") is True
+        if ((primary or "G4" in s["human_gates"]) and proposal.get("same_method") is True
                 and proposal.get("new_information") is True and proposal["kind"] == "supplement"):
             try:
                 spec = runs.prepare(root, s, proposal)
@@ -327,11 +326,35 @@ def analyze(root, s, data):
                 s["warnings"].append(f"supplement unavailable: {exc}")
             else:
                 if covered(s, spec["cost"]) and not s.get("pilot_only"):
-                    preview.update(batch=spec, gap=fingerprint, gap_detail=gap, approve_batch=digest(spec))
+                    preview.update(batch=spec, gap=digest(sorted(runs.evaluations(spec))),
+                                   gap_detail=gap, approve_batch=digest(spec))
                     if not enough:
                         choice, reason = "supplement", gap["changes_if"]
     s["recommendation"] = dict(choice=choice, reason=reason)
     offer(root, s, "G4", preview, dict(choice=choice, reason=reason))
+
+
+def detach_delivery(s):
+    s["previous_draft"] = s["artifacts"].pop("draft")
+    for name in ("ms_ledger", "links", "visual_links"):
+        s["artifacts"].pop(name, None)
+
+
+def review_delivery(root, s, *, readonly=False):
+    """Reopen only the delivery, never overwrite an edited manuscript or renew execution grants."""
+    if "draft" not in s["artifacts"] or s["stage"] != "done" or s["status"] != "finished":
+        return
+    try:
+        for name in ("draft", "ms_ledger", "links", "visual_links"):
+            if name in s["artifacts"]:
+                verify(root, s["artifacts"][name])
+    except (OSError, ValueError) as exc:
+        detach_delivery(s)
+        s.update(stage="write", status="active", reason=f"交付文件已变动，请重新核验稿件与映射。{exc}")
+        if readonly:
+            s["status"] = "recovery_required"
+        else:
+            log(s, "delivery", "system", "recheck", s["reason"])
 
 
 def change(root, s, data, source="human"):
@@ -363,7 +386,9 @@ def change(root, s, data, source="human"):
                 s["gaps"].pop()
         b["status"] = "withdrawn"
         runs.cancel_pending(s, b)
-    s.update(pending_decision=None, grant=None, status="active", reason="")
+    s.update(pending_decision=None, grant=None)
+    if s["status"] != "paused":
+        s.update(status="active", reason="")
     if "limits" in data:
         s["budget"]["limits"] = limits(data["limits"])
     if "scope" in data:
@@ -379,8 +404,12 @@ def change(root, s, data, source="human"):
         claims = data.get("claims", list(contract(root, s)))
         require(isinstance(claims, list) and claims and set(claims) <= contract(root, s).keys(), "unknown claim")
         if s["artifacts"].get("draft"):
-            s["previous_draft"] = s["artifacts"].pop("draft")
-            s["impact_locations"] = changed_locations(root, s, claims)
+            try:
+                verify(root, s["artifacts"]["draft"])
+                s["impact_locations"] = changed_locations(root, s, claims)
+            except (OSError, ValueError, KeyError):
+                s["impact_locations"] = ["原稿或映射已变动，请逐处复核稿件和图表。"]
+            detach_delivery(s)
         for k in ("summary", "findings", "recommendation", "warnings", "evidence", "limitations"):
             s.pop(k, None)
         for k in ("audit", "ledger"):
@@ -430,14 +459,25 @@ def repair(root, s, data):
     require(data.get("cause") == "implementation", "environment, permission and resource issues require re-planning")
     kind = data["action"]
     require(kind in ("patch", "rebuild") and data["issue"].strip(), "identify the failure and choose a remedy")
-    key = digest([s["selected_idea"], data["issue"]])
-    attempts = s.setdefault("attempts", {}).setdefault(key, dict(patch=0, rebuild=0))
+    # Patches change the source hash and the batch ID. Keep the allowance on the failed scientific task.
+    batch = s["batches"][-1]
+    failed = sorted({j["claim_id"] for j in batch["jobs"] if j["status"] == "failed"})
+    key = digest([s["selected_idea"], s["artifacts"]["contract"]["sha256"], batch["kind"], failed])
+    history = s.setdefault("attempts", {})
+    if key not in history:
+        # Earlier releases indexed attempts by free text. Preserve charges for matching failed tasks.
+        legacy = {d["binding"] for d in s["decisions"] if d["gate"] == "repair" and "issue" not in d
+                  and any(b["round"] == d["round"] - 1 and b["kind"] == batch["kind"]
+                          and any(j["claim_id"] in failed and j["status"] == "failed" for j in b["jobs"])
+                          for b in s["batches"])}
+        history[key] = {k: sum(history[h][k] for h in legacy if h in history) for k in ("patch", "rebuild")}
+    attempts = history[key]
     require(attempts[kind] < 2, "repair limit reached")
-    require(kind != "rebuild" or (attempts["patch"] == 2 and data.get("generated_only") is True),
+    require(kind != "rebuild" or (attempts["patch"] >= 2 and data.get("generated_only") is True),
             "rebuild only generated code after targeted repairs")
     attempts[kind] += 1
     change(root, s, dict(kind="code", reason=data["reason"]), source="scope")
-    log(s, "repair", "scope", kind, data["reason"], key)
+    log(s, "repair", "scope", kind, data["reason"], key)["issue"] = data["issue"]
 
 
 def record(root, s, data):
@@ -505,6 +545,8 @@ def status(s):
         next_action = "thesis-pipeline: chapter evidence and revision guidance"
     if pending:
         next_action = "wait for " + pending["gate"]
+    if s["status"] == "recovery_required":
+        next_action = "resume to recheck delivery"
     if s["status"] in ("paused", "stopped"):
         next_action = s["status"]
     out = {k: s[k] for k in ("project_id", "revision", "goal", "target", "round", "human_gates", "stage",
@@ -599,6 +641,7 @@ def control(root, s, cmd, data):
                 change(root, s, dict(kind="result", reason=f"evidence changed: {exc}"), source="system")
                 report(root, s)
                 return
+        review_delivery(root, s)
         if s.get("grant"):
             b = runs.active(root, s, s["batches"][-1]["id"])
             if b["gpu"]:
@@ -660,6 +703,9 @@ def apply(root, cmd, data=None, batch=None):
             if cmd == "status":
                 return inspect_project(root, str(exc))
             raise
+        # Read-only views must not advertise an obsolete delivery. Resume persists this transition.
+        if cmd in ("status", "report"):
+            review_delivery(root, s, readonly=True)
         if cmd == "check":
             check_action(s, data["action"])
             if data["action"] in ("dispatch", *runs.TRIAL, *runs.FORMAL):

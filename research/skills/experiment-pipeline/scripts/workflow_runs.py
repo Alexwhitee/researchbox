@@ -64,6 +64,7 @@ def check_snapshot(root, snap):
 def projected(root, s):
     plan = read(local(root, s["plan"]))
     claims = contract(root, s)
+    require(s["protocol"].get("formal", {}).keys() <= claims.keys(), "unknown claim in formal criteria")
     require(set(claims) == {r["id"] for r in plan["claims"]}, "plan and contract have different claims")
     for row in plan["claims"]:
         c = claims[row["id"]]
@@ -88,6 +89,50 @@ def projected(root, s):
     return plan
 
 
+def criterion(protocol, cid):
+    return protocol.get("formal", {}).get(cid, dict(metric=protocol["metric"], direction=protocol["direction"]))
+
+
+def freeze_pair(root, scope, pair):
+    from comparison_audit import CONTROLS, read_table
+
+    def units(name):
+        require(name in scope["data"], "unit list outside authorized scope")
+        return artifact(root, name)
+
+    mode, controls = pair["metric"], pair["controls"]
+    require(mode in CONTROLS and isinstance(controls, dict)
+            and all(controls.get(k) not in (None, "") for k in CONTROLS[mode]), "missing paired controls")
+    expected = units(pair["evaluation_units"])
+    ids = set(read_table(verify(root, expected), ["unit_id"]))
+    selections = []
+    require(isinstance(pair["selection_sets"], list), "declare selection sets as a list")
+    for entry in pair["selection_sets"]:
+        selection = units(entry["units"])
+        require(not ids.intersection(read_table(verify(root, selection), ["unit_id"])),
+                "selection includes evaluation units")
+        selections.append(dict(split=entry["split"], units=selection))
+    return dict(metric=mode, controls=controls, evaluation_units=expected, selection_sets=selections)
+
+
+def pair_files(pair):
+    return [pair["evaluation_units"], *(item["units"] for item in pair["selection_sets"])]
+
+
+def evaluations(batch, *, completed=False):
+    # New labels, card IDs, timeouts or seeds do not make the same evaluation informative again.
+    return {(job["claim_id"], batch["data"]["sha256"], tuple(job["argv"]))
+            for job in batch["jobs"] if not completed or job["status"] == "success"}
+
+
+def check_supplement(s, spec):
+    proposed = evaluations(spec)
+    for batch in s["batches"]:
+        if batch["round"] == spec["round"] and batch["kind"] in FORMAL and batch["id"] != spec["id"]:
+            require(proposed.isdisjoint(evaluations(batch, completed=True)),
+                    "duplicate supplement: same claim, data and evaluation")
+
+
 def check_inputs(root, s, spec):
     require(spec["context"] == digest([s["project_id"], s["round"], s["scope"], s["protocol"],
                                        s["artifacts"]["contract"], s["artifacts"]["inventory"]]),
@@ -100,6 +145,9 @@ def check_inputs(root, s, spec):
     plan = projected(root, s)
     index = {c["id"]: c for c in plan["cards"]}
     for j in spec["jobs"]:
+        if j.get("paired"):
+            for entry in pair_files(j["paired"]):
+                verify(root, entry)
         c = index[j["card_id"]]
         require(j["version"] == cards.card_revision(c), "card changed; request a new batch")
         for dep in c["dependencies"]:
@@ -121,6 +169,7 @@ def check_inputs(root, s, spec):
                     require(j["version"] == cards.card_revision(index[j["card_id"]]), "trial card changed")
                     validate_result(root, b, j, receipt(root, b, j))
         if spec["kind"] == "supplement":
+            check_supplement(s, spec)
             for name in ("audit", "ledger"):
                 verify(root, s["artifacts"][name])
             formal_sources(root, s)
@@ -171,6 +220,9 @@ def prepare(root, s, data):
         require((kind in TRIAL) == (c["evidence_label"] == "PRELIMINARY_NON_PAPER"),
                 "wrong evidence level for this batch")
         require(s["protocol"]["metric"] in c["metrics"], "primary metric changed")
+        rule = criterion(s["protocol"], c["claim_id"])
+        if kind in FORMAL:
+            require(rule["metric"] in c["metrics"], "formal criterion outside the frozen card")
         argv = raw["argv"]
         require(isinstance(argv, list) and len(argv) >= 4 and all(isinstance(arg, str) for arg in argv)
                 and argv[0] == "python" and argv[1].endswith(".py") and argv[1] in snap["files"]
@@ -196,6 +248,9 @@ def prepare(root, s, data):
         run_id = f"r{s['project_id'][:12]}-{batch_id}-{len(jobs) + 1}"
         jobs.append(dict(card_id=c["id"], claim_id=c["claim_id"], version=cards.card_revision(c),
                          argv=argv, seed=seed, seconds=seconds, id=run_id))
+        if "paired" in raw:
+            require(kind in FORMAL and "test" not in rule, "paired reports require a directional formal batch")
+            jobs[-1]["paired"] = freeze_pair(root, scope, raw["paired"])
     require(jobs, "empty batch")
     for cid, items in per_card.items():
         c = index[cid]
@@ -234,6 +289,9 @@ def grant(root, s, spec, decision):
         card.update(split=spec["split"], workflow=dict(project=s["project_id"], batch=batch["id"],
                     fingerprint=batch["fingerprint"], run_id=j["id"], gpu=spec["gpu"], seed=j["seed"],
                     data=spec["data"], source=spec["snapshot"]["sha256"], argv=j["argv"], timeout_seconds=j["seconds"]))
+        card["workflow"]["criterion"] = criterion(s["protocol"], j["claim_id"])
+        if "paired" in j:
+            card["workflow"]["paired"] = j["paired"]
         name = f"runs/_batches/{batch['id']}/{j['id']}.json"
         path = local(root, name)
         require(not path.exists() or read(path) == card, "existing execution snapshot")
@@ -278,6 +336,14 @@ def validate_result(root, batch, job, result):
             and type(obj.get("seed")) is type(job["seed"]) and obj.get("seed") == job["seed"],
             "wrong split, seed or sample count")
     card = read(verify(root, job["card"]))
+    if job.get("paired"):
+        require(job["paired"] == card["workflow"]["paired"], "paired plan changed")
+        for entry in pair_files(job["paired"]):
+            verify(root, entry)
+        for arm in ("baseline", "candidate"):
+            raw = (paths(job) / (arm + ".csv")).as_posix()
+            require(any(a["path"] == raw and a["kind"] == "metrics" for a in result["artifacts"]),
+                    "missing registered paired results")
     completion = card["completion_contract"]
     require(obj["n"] >= completion.get("min_samples", 1), "too few samples")
     if "max_steps" in completion:
@@ -385,6 +451,9 @@ def worker(root, bid, run_id):
                          runtime_root="runs/_runtime", timeout_seconds=timeout, code_dir=b["snapshot"]["path"],
                          config_dir=None, metric_file=[(paths(j) / "metrics.json").as_posix()], artifact=[],
                          stop_file=f"runs/_batches/{bid}/CANCEL")
+        if j.get("paired"):
+            args.metric_file.extend((paths(j) / (arm + ".csv")).as_posix() for arm in ("baseline", "candidate"))
+            args.artifact = [entry["path"] for entry in pair_files(j["paired"])]
     # Only the process holding the recorded claim reaches this call. The runtime manages the process tree.
     require(Path.cwd().resolve() == root, "run worker from project root")
     with redirect_stdout(io.StringIO()):
@@ -503,7 +572,11 @@ def formal_sources(root, s):
             require(metrics == j["metrics"], "raw metrics changed; re-audit")
             card = read(verify(root, j["card"]))
             require(card["paper_evidence_eligible"] is True, "preliminary result")
-            registered.setdefault(j["claim_id"], {})[metrics["path"]] = dict(seed=j["seed"], metrics=card["metrics"])
+            rule = criterion(s["protocol"], j["claim_id"])
+            require(card["workflow"].get("criterion", rule) == rule, "formal criterion changed")
+            registered.setdefault(j["claim_id"], {})[metrics["path"]] = dict(
+                seed=j["seed"], metrics=card["metrics"], manifest=j["manifest"]["path"],
+                paired=bool(j.get("paired")), criterion=rule)
     for entry in s.get("imports", []):
         result = read(verify(root, entry))
         if result.get("schema_version") == "1.1":
@@ -528,7 +601,11 @@ def formal_sources(root, s):
                     and provenance["run_id"] == result["run_id"], "import provenance mismatch")
         for a in result["artifacts"]:
             if a["kind"] == "metrics":
+                binding = card.get("workflow", {})
+                if binding.get("paired") and Path(a["path"]).name != "metrics.json":
+                    continue
                 verify(root, a)
                 registered.setdefault(card["claim_id"], {})[a["path"]] = dict(
-                    seed=card.get("workflow", {}).get("seed", result["run_id"]), metrics=card["metrics"])
+                    seed=binding.get("seed", result["run_id"]), metrics=card["metrics"], manifest=entry["path"],
+                    paired=bool(binding.get("paired")), criterion=binding.get("criterion"))
     return registered

@@ -97,7 +97,13 @@ def review_snapshot(state, item, task):
             "position": state["position"], "decision": item["novelty"][-1]["sha256"]}
 
 
-def review_status(root, state, item):
+def review_key(report):
+    # Round, channel and reviewer labels do not make a repeated argument new.
+    return tuple(normalize(report[k]).casefold().strip(" .。!?！？") for k in ("finding", "counterargument"))
+
+
+def review_status(root, state, item, proposed=None):
+    seen = set()
     missing, independent = [], True
     for i, task in enumerate(state["tasks"], 1):
         pointer = item.get("latest", {}).get(str(i))
@@ -105,10 +111,16 @@ def review_status(root, state, item):
             report = load_record(root, pointer) if pointer else {}
             if report.get("snapshot") != review_snapshot(state, item, task):
                 missing.append(i)
-            elif report["channel"] == "self-review":
-                independent = False
+            elif review_key(report) in seen:
+                missing.append(i)
+            else:
+                if not proposed or i != proposed["round"]:
+                    seen.add(review_key(report))
+                if report["channel"] == "self-review":
+                    independent = False
         except INVALID:
             missing.append(i)
+    require(not proposed or review_key(proposed) not in seen, "duplicate review: examine another counterargument")
     return missing, independent
 
 
@@ -281,7 +293,7 @@ def apply(root, command, data):
             require(data["refs"] and set(data["refs"]) <= pos["facts"].keys(), "unknown review anchor")
             number = data["round"]
             require(type(number) is int and 1 <= number <= len(state["tasks"]), "unknown round")
-            missing, _ = review_status(root, state, item)
+            missing, _ = review_status(root, state, item, data)
             require(not missing or number <= missing[0], "complete earlier review tasks first")
             task = state["tasks"][number - 1]
             record = dict(data, snapshot=review_snapshot(state, item, task), resources_seen=state["resources"])

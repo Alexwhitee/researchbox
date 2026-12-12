@@ -262,6 +262,8 @@ def test_repairs_bounded_and_charged(tmp_path):
             p.call("check", action="repair")
     with pytest.raises(ValueError, match="limit"):
         p.event("repair", **fix)
+    with pytest.raises(ValueError, match="limit"):
+        p.event("repair", **dict(fix, issue="same parser under another name"))
     with pytest.raises(ValueError, match="generated"):
         p.event("repair", **dict(fix, action="rebuild"))
     p.event("repair", **dict(fix, action="rebuild", generated_only=True))

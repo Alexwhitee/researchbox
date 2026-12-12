@@ -31,7 +31,7 @@ CONTRACTS = SCRIPTS / "contracts"
 if not CONTRACTS.is_dir() and SKILLS.name == "skills" and SKILLS.parent.name == "research":
     CONTRACTS = SKILLS.parents[1] / "contracts"
 sys.path[:0] = [str(CONTRACTS)] + [str(tool_dir(name)) for name in
-    ("experiment-plan", "experiment-run", "experiment-queue", "research-idea", "result-to-claim")]
+    ("experiment-plan", "experiment-run", "experiment-queue", "research-idea", "result-to-claim", "result-audit")]
 
 UNITS = ("wall_seconds", "gpu_seconds", "api_cost")
 
@@ -119,6 +119,16 @@ def protocol(data):
     for key in ("min_delta", "stop_delta"):
         require(type(data.get(key)) in (int, float) and math.isfinite(data[key]), "invalid effect threshold")
     require(data["min_delta"] > data["stop_delta"], "overlapping pilot thresholds")
+    rules = data.get("formal", {})
+    require(isinstance(rules, dict), "formal criteria must be keyed by claim")
+    for rule in rules.values():
+        require(isinstance(rule, dict) and isinstance(rule.get("metric"), str) and rule["metric"].strip(),
+                "formal criterion needs a registered metric")
+        test = rule.get("test")
+        require(test in ("estimate", "at_most", "at_least"), "unknown formal criterion")
+        if test != "estimate":
+            require(type(rule.get("limit")) in (int, float) and math.isfinite(rule["limit"]),
+                    "finite formal limit required")
     return data
 
 
@@ -155,6 +165,62 @@ def validate_trial(root, s, batch, data):
 def rows(path):
     with path.open(encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f, strict=True))
+
+
+def comparison_inputs(root, obj, registered, key):
+    from comparison_audit import compare
+    require(obj.get("spec"), "rerun comparison with its original specification")
+    path = local(root, obj["spec"])
+    require(compare(path, root) == obj, "comparison differs from fresh recomputation")
+    spec = read(path)
+    mode = obj["metric"]
+    allowed = {"accuracy": ("candidate_accuracy", "delta_percentage_points"),
+               "median": ("candidate_median", "candidate_over_baseline")}
+    require(key in allowed[mode], "comparison must cite the candidate or the contrast")
+    if spec.get("schema_version") == "1.1" and "run_id" in spec:
+        used = {p for p, meta in registered.items() if meta["paired"] and meta["manifest"] == obj["spec"]}
+        require(len(used) == 1, "comparison must bind the registered paired job")
+    else:
+        used = set()
+        for arm in ("baseline", "candidate"):
+            raw = local(root, spec[arm]["results"]).relative_to(root).as_posix()
+            require(raw in registered and not registered[raw]["paired"]
+                    and local(root, registered[raw]["manifest"]) == local(root, spec[arm]["manifest"]),
+                    "comparison arm is not a registered result")
+            used.add(raw)
+        require(len(used) == 2, "comparison requires distinct results")
+    return used, (obj["metrics"]["candidate_" + mode], obj["metrics"]["baseline_" + mode])
+
+
+def formal_effect(root, registered, used, key, pair):
+    """Apply the pre-run criterion, never a threshold supplied by the analysis event."""
+    rules = [registered[p]["criterion"] for p in sorted(used)]
+    rule = rules[0]
+    if not rule or not all(other == rule for other in rules):
+        return None
+    if "test" in rule:
+        # In particular, never average confidence bounds across seeds.
+        if pair is not None or key != rule["metric"] or len(used) != 1:
+            return None
+        value = metric(read(local(root, next(iter(used)))), key)
+        test = rule["test"]
+        passed = (test == "estimate" or (test == "at_most" and value <= rule["limit"])
+                  or (test == "at_least" and value >= rule["limit"]))
+        return dict(rule, value=value, passed=passed)
+    primary, direction = rule["metric"], rule["direction"]
+    if direction not in ("higher", "lower"):
+        return None
+    if pair is None:
+        if key != primary:
+            return None
+        raw = [read(local(root, path)) for path in sorted(used)]
+        if any("baseline" not in obj for obj in raw):
+            return None
+        pair = tuple(math.fsum(metric(obj, k) for obj in raw) / len(raw) for k in (key, "baseline"))
+    measured, baseline = pair
+    delta = (measured - baseline) * (1 if direction == "higher" else -1)
+    require(math.isfinite(delta), "non-finite formal effect")
+    return dict(candidate=measured, baseline=baseline, direction=direction, delta=delta, passed=delta > 0)
 
 
 def evaluate(root, s, data):
@@ -203,9 +269,9 @@ def evaluate(root, s, data):
         pointer = artifact(root, name)
         obj = read(verify(root, pointer))
         registered = sources.get(cid, {})
+        pair = None
         if obj.get("format") == "researchbox-comparison-v1":
-            used = set(registered).intersection(obj["sources"])
-            require(len(used) >= 2, "comparison must bind two registered formal results")
+            used, pair = comparison_inputs(root, obj, registered, key)
             evidence.extend(artifact(root, p) for p in obj["sources"])
         else:
             used = {name}
@@ -216,6 +282,7 @@ def evaluate(root, s, data):
                 values = [metric(read(local(root, path)), key) for path in used]
                 require(math.isclose(metric(obj, key), math.fsum(values) / len(values)), "wrong seed mean")
             require(all(key in registered[path]["metrics"] for path in used), "metric outside the frozen card")
+            require(not any(registered[p]["paired"] for p in used), "paired job requires a comparison report")
         seeds = {registered[p]["seed"] for p in used}
         require(0 < int(claim["n_seeds"] or 0) == len(seeds), "seed count differs from verified coverage")
         for batch in s["batches"]:
@@ -227,6 +294,14 @@ def evaluate(root, s, data):
                     require(row["status"] == "restricted" and proof.get("coverage_limit"),
                             "incomplete seed coverage needs a limited conclusion and explicit scope")
                     limitations.append(f"- {cid} {proof['coverage_limit']}")
+        effect = formal_effect(root, registered, used, key, pair)
+        if effect is None:
+            warnings.append(f"{cid}: 无法复核预定指标、基线或正式判据，暂不可写。")
+            continue
+        if not effect["passed"]:
+            detail = f"向好差值 {effect['delta']:g}" if "delta" in effect else f"{key} = {effect['value']:g}"
+            warnings.append(f"{cid}: {detail}，未通过正式判据。请记录负结果或证据不足。")
+            continue
         evidence.append(pointer)
         if any(w.startswith(cid + ":") for w in warnings) and not proof.get("warning_resolution"):
             continue
@@ -234,7 +309,8 @@ def evaluate(root, s, data):
         wording = row["revision"] if narrow else claim["claim"]
         if not wording:
             continue
-        writable[cid] = {"wording": wording, "restricted": narrow, "pointer": claim["evidence_pointer"]}
+        writable[cid] = {"wording": wording, "restricted": narrow, "pointer": claim["evidence_pointer"],
+                         "effect": effect}
         if proof.get("minimum_met") is True and proof.get("valuable") is True:
             checked.add(cid)
     s.update(writable=writable, evidence=evidence, sufficient=bool(primary) and primary <= checked,
@@ -250,6 +326,7 @@ def verify_evidence(root, s):
         verify(root, pointer)
     sources = formal_sources(root, s)
     require(all(sources.get(cid) for cid in s["writable"]), "formal sources missing")
+    require(all("effect" in item for item in s["writable"].values()), "re-audit legacy claims against formal results")
 
 
 def check_writing(root, s):
@@ -278,6 +355,12 @@ def changed_locations(root, s, claims):
     return locations
 
 
+def evidence_target(root, pointer):
+    import claim_ledger
+    path, key, line = claim_ledger.split_pointer(pointer)
+    return local(root, path), key, line
+
+
 def finish_draft(root, s, data):
     import ledger_map
     check_writing(root, s)
@@ -301,6 +384,8 @@ def finish_draft(root, s, data):
             require(result.returncode == 0, result.stdout + result.stderr)
         candidates = list(csv.DictReader(io.StringIO(result.stdout)))
         audited = {(r["line"], r["text"]) for r in manuscript if r["verdict"]}
+        sentences = {(r["line"], r["text"]) for r in candidates}
+        sentences.update((str(i), line.strip()) for i, line in enumerate(content.splitlines(), 1))
         for row in candidates:
             if row["high_impact"] == "Y" or "strength" in row["kind"]:
                 require((row["line"], row["text"]) in audited, f"unaudited manuscript line {row['line']}")
@@ -317,13 +402,16 @@ def finish_draft(root, s, data):
             cid = mapping.get(row["claim_id"])
             if not cid and row["read_scope"] != "own-results":
                 continue
-            require(cid in s["writable"] and row["text"].strip() and (row["text"].strip() in content or
-                    any(r["text"] == row["text"] and r["line"] == row["line"] for r in candidates)),
-                    "manuscript sentence must be linked and present in draft")
+            require(cid in s["writable"] and row["text"].strip() and (row["line"], row["text"].strip()) in sentences
+                    and row["file"] in (draft.name, data["draft"]),
+                    "manuscript sentence must be linked and present at the cited line in draft")
             item = s["writable"][cid]
-            require(row["evidence_pointer"].split("#", 1)[0] == item["pointer"].split("#", 1)[0],
-                    "manuscript cites a different result")
-            require(not item["restricted"] or item["wording"] in row["text"], "missing restricted wording")
+            target = evidence_target(root, item["pointer"])
+            require(evidence_target(root, row["evidence_pointer"]) == target
+                    and local(root, row["source_file"]) == target[0], "manuscript cites a different result")
+            if item["restricted"]:
+                require(" ".join(row["text"].split()).rstrip(".。") == " ".join(item["wording"].split()).rstrip(".。"),
+                        "use the exact restricted wording")
             supported.add(cid)
         require(supported, "no supported results in draft")
         if s["sufficient"]:
@@ -331,6 +419,7 @@ def finish_draft(root, s, data):
                     "link all required primary claims")
         for k in ("ms_ledger", "links"):
             s["artifacts"][k] = artifact(root, data[k])
+        s["artifacts"].pop("visual_links", None)
         if data.get("visual_links"):
             s["artifacts"]["visual_links"] = artifact(root, data["visual_links"])
     s["artifacts"]["draft"] = artifact(root, data["draft"])

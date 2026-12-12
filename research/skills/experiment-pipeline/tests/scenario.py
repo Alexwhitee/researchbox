@@ -78,18 +78,20 @@ class Project:
         (self.root / "report.md").write_text(ideas.report_text().replace("I1", cid), encoding="utf-8")
         return self.event("eligible", report="report.md")
 
-    def plan(self, ready=True):
+    def plan(self, ready=True, statement="R increases score", extra_metrics=()):
         plan = read(SKILLS / "experiment-plan/assets/example/cards.json")
-        claim = dict(id="C1", statement="R increases score", primary=True, minimum_convincing_evidence="paired runs",
+        claim = dict(id="C1", statement=statement, primary=True, minimum_convincing_evidence="paired runs",
                      anti_claim="more compute")
         (self.root / "PAPER_CONTRACT.md").write_text(
             "| id | statement | primary | minimum_convincing_evidence | anti_claim | where |\n"
-            "|---|---|---|---|---|---|\n| C1 | R increases score | true | paired runs | more compute | Results |\n")
+            f"|---|---|---|---|---|---|\n| C1 | {statement} | true | paired runs | more compute | Results |\n")
         cards = []
         for i in range(1, 5):
             item = dict(plan["cards"][int(i != 1)], id=f"E{i:04d}", status="draft", approval={},
                         dependencies=[] if i == 1 else ["E0001"], metrics=["score"], seed_protocol={"seeds": [0]},
                         budget={"gpu_hours": 0}, datasets=["validation" if i == 1 else "independent"])
+            if i != 1:
+                item["metrics"].extend(extra_metrics)
             cards.append(item)
         write(self.root / "experiment_cards.json", dict(claims=[claim], cards=cards))
         write(self.root / "inventory.json", [dict(name="local validation", state="verified" if ready else "unknown",
@@ -97,11 +99,11 @@ class Project:
         self.event("plan", contract="PAPER_CONTRACT.md", inventory="inventory.json", plan="experiment_cards.json",
                    protocol=PROTOCOL)
 
-    def prepare(self, code=CPU, trial_grant=False):
+    def prepare(self, code=CPU, trial_grant=False, **plan_options):
         self.pool()
         self.answer("I1", accept_trial=trial_grant)
         self.research()
-        self.plan()
+        self.plan(**plan_options)
         self.answer("trial")
         if self.out["stage"] == "implement":
             self.implement(code)
@@ -159,7 +161,7 @@ class Project:
     def draft(self, sentence="R increases score", verdict="supported", extra=""):
         (self.root / "paper.md").write_text("# Synthetic paper\n\n" + sentence + extra)
         pointer = self.out["writable"]["C1"]["pointer"]
-        raw = pointer.split("#")[0]
+        raw = claim_ledger.split_pointer(pointer)[0]
         row = dict(claim_id="C001", high_impact="Y", verdict=verdict, text=sentence, file="paper.md", line=3,
                    section="Results", kind="strength", cite_keys="", read_scope="own-results", source_file=raw,
                    source_version="1", evidence_pointer=pointer,

@@ -84,6 +84,27 @@ def read_table(path, keys, value_column=None, section=None):
         return result
 
 
+def managed_spec(root, manifest, run):
+    """Only a frozen paired job may use one receipt for both named arms."""
+    card = read_object(project_file(root, run["card_path"]))
+    binding = card["workflow"]
+    pair = binding["paired"]
+    require(binding["run_id"] == run["run_id"], "unbound paired job")
+    for ref in [pair["evaluation_units"], *(s["units"] for s in pair["selection_sets"])]:
+        require(sha256(project_file(root, ref["path"])) == ref["sha256"], "paired unit list changed")
+    summary = Path(manifest).with_name("metrics.json")
+    require(any(a["kind"] == "metrics" and project_file(root, a["path"]) == project_file(root, summary)
+                for a in run["artifacts"]), "unregistered managed summary")
+    spec = dict(experiment_id=card["experiment_id"], claim_id=card["claim_id"], purpose="final",
+                metric=pair["metric"], evaluation_split=card["split"], frozen_at=card["approval"]["approved_at"],
+                evaluation_units=pair["evaluation_units"]["path"],
+                selection_sets=[dict(split=s["split"], units=s["units"]["path"]) for s in pair["selection_sets"]])
+    for arm in ("baseline", "candidate"):
+        spec[arm] = dict(manifest=manifest, results=Path(manifest).with_name(arm + ".csv").as_posix(),
+                         controls=pair["controls"])
+    return spec, binding
+
+
 def compare(spec_path, root):
     report = {"format": REPORT_FORMAT, "status": "PASS", "eligible_for_formal": False,
               "metrics": {}, "sources": {}, "findings": []}
@@ -162,7 +183,12 @@ def compare(spec_path, root):
         return run["run_id"], raw_path, controls, read_table(raw_path, keys, mode, split)
 
     def calculate():
-        spec = read_object(source(project_file(root, spec_path.resolve())))
+        path = source(project_file(root, spec_path.resolve()))
+        report["spec"] = path.relative_to(root).as_posix()
+        spec = read_object(path)
+        managed = spec.get("schema_version") == "1.1" and "run_id" in spec
+        if managed:
+            spec, binding = managed_spec(root, report["spec"], spec)
         mode, purpose = spec["metric"], spec["purpose"]
         report.update(claim_id=spec["claim_id"], experiment_id=spec["experiment_id"], purpose=purpose, metric=mode)
         require(re.fullmatch(r"C[1-9]\d*", spec["claim_id"]), "claim_id must be a research claim ID")
@@ -194,7 +220,8 @@ def compare(spec_path, root):
         if any(arm is None for arm in arms):
             return
         base, candidate = arms
-        require(base[0] != candidate[0] and base[1] != candidate[1], "both arms reference the same run or raw result")
+        require((managed or base[0] != candidate[0]) and base[1] != candidate[1],
+                "both arms reference the same run or raw result")
         require(base[2] == candidate[2], "compared runs declare different controls")
         for name, arm in zip(("baseline", "candidate"), arms):
             missing, extra = expected.keys() - arm[3].keys(), arm[3].keys() - expected.keys()
@@ -211,6 +238,18 @@ def compare(spec_path, root):
             ratio = c / b
             require(all(math.isfinite(x) for x in (b, c, ratio)), "median or ratio is not finite")
             report["metrics"] = {"baseline_median": b, "candidate_median": c, "candidate_over_baseline": ratio}
+        if managed:
+            # The same raw observations must support the worker summary and the paired report.
+            summary_path = source(path.with_name("metrics.json"))
+            summary = read_object(summary_path)
+            value = summary
+            for part in binding["criterion"]["metric"].split("."):
+                value = value[part]
+            require(summary["n"] == len(expected) and summary["split"] == split
+                    and summary.get("seed") == binding["seed"]
+                    and type(value) in (int, float) and type(summary["baseline"]) in (int, float)
+                    and math.isclose(value, c) and math.isclose(summary["baseline"], b),
+                    "paired measurements differ from registered summary")
         report["paired_units"] = len(expected)
         report["eligible_for_formal"] = purpose == "final" and report["status"] == "PASS"
 
