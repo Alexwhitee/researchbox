@@ -34,18 +34,20 @@ C012,C2
 
 | 论断账本 `verdict` | 稿件句子允许的最高 `verdict` |
 |---|---|
-| `yes` | `supported` |
-| `partial` | `partial` |
+| `yes`（非代理评测） | `supported` |
+| `partial` 或代理评测的 `yes` | `partial`，必须有 `revision` |
 | `no`、`REVIEW_UNAVAILABLE`、空 | `unsupported` 或 `cannot-check` |
 
-`not-a-claim` 与 `cannot-check` 不算越过上限。论断账本里 `integrity_status` 为 `fail` 时，等同 `no`。
+`not-a-claim` 与 `cannot-check` 不算越过上限。完整性检查须为 `pass`，或在 `warn` 时将影响及解决依据写入该行 `reason`。完整性为 `fail`、`unavailable`、缺失或置信度为 `low` 时，禁止作为成立的论断写入稿件。保留原始失败和缺失记录。
+
+`gate` 和 `check-links` 共享同一静态上限。JSON 输出以 `scope=static` 标明检查范围。缺失或非法置信度也会阻止放行。限缩措辞不得重复原论断。在受管课题中，还要经过正式指标复算、批次覆盖和变更核验。受管结果以 `evidence_scope.scope=managed` 标记。只在 `workflow.py check` 通过写作检查后使用当前 `writable` 范围。单独通过 CSV 格式检查不能授权写作。
 
 ## 脚本能检查什么、不能检查什么
 
 `contracts/ledger_map.py` 只检查**记账是否一致**：
 
 - `claims`：从合同读出论断表，校验编号与必填字段，输出 `experiment-plan` 可用的 `claims` 数组。
-- `gate`：对合同里每条论断，对照论断账本，报告此刻能写到什么程度：`open`（`yes`）、`restricted`（`partial`，只能用账本 `revision` 栏的更窄说法）、`blocked`（`no`、判定不可用、完整性失败）、`untested`（账本里没有这一行）。
+- `gate`：对合同里每条论断，对照论断账本，报告静态上限：`open`（`yes`）、`restricted`（`partial` 或代理评测，只能用账本 `revision` 栏的更窄说法）、`blocked`（`no`、判定不可用、完整性失败）、`untested`（账本里没有这一行）。
 - `check-links`：核对链接表、稿件论断账本、论断账本三者：链接指向存在的行、本应链接的句子没落空、稿件判定没有越过上限。
 - `impact C2 MS.csv LINKS.csv --visual-links VISUALS.csv`：列出更正涉及的稿件句子和图表或幻灯片位置。可选的视觉来源表用 `claim_ref,artifact,location` 三列，每个关联一行。把待核的无来源陈述列在同表，`claim_ref` 留空。命令根据已有链接定位，未录入的材料需要人工阅查。
 

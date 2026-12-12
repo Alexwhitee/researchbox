@@ -27,12 +27,13 @@ import re
 import sys
 from pathlib import Path
 
+GATE_VERSION = 3
 CLAIM_COLS = ["id", "statement", "primary", "minimum_convincing_evidence", "anti_claim", "where"]
 CLAIM_ID = re.compile(r"^C[1-9]\d*$")
 MS_ID = re.compile(r"^C\d{3,}$")
 
-# ceiling on a manuscript verdict, by the claim ledger verdict
-CEILING = {"yes": 3, "partial": 2, "no": 0, "review_unavailable": 0, "": 0}
+# Static ceiling only. Managed projects can further restrict this after recomputation.
+CEILING = {"open": 3, "restricted": 2, "blocked": 0, "untested": 0}
 # manuscript verdicts on one ordered scale; the three below `partial` all mean "not supported"
 RANK = {"supported": 3, "partial": 2, "unsupported": 0, "cannot-check": 0}
 NEUTRAL = {"not-a-claim", ""}
@@ -162,23 +163,37 @@ def cmd_claims(args) -> int:
     return 0
 
 
+def normalize_row(row):
+    result = {key: value.strip() if isinstance(value, str) else value for key, value in row.items()}
+    for key in ("confidence", "integrity_status", "eval_type", "verdict"):
+        result[key] = (result.get(key) or "").lower()
+    if result["verdict"] == "review_unavailable":
+        result["verdict"] = "REVIEW_UNAVAILABLE"
+    return result
+
+
 def status_of(row: dict | None) -> tuple[str, str]:
     """(gate status, reason) for a claim ledger row."""
     if row is None:
         return "untested", "no row in the claim ledger"
-    verdict = (row.get("verdict") or "").strip()
+    row = normalize_row(row)
+    verdict = row["verdict"]
     integrity = (row.get("integrity_status") or "").strip().lower()
-    if integrity == "fail":
-        return "blocked", "integrity_status is fail"
-    if integrity not in ("", "pass", "warn", "unavailable"):
-        return "blocked", f"unknown integrity_status {integrity!r}"
     key = verdict.lower()
-    if key == "yes":
+    if key in ("yes", "partial"):
+        if integrity == "warn":
+            if is_placeholder(row.get("reason") or ""):
+                return "blocked", "document the resolution of integrity warnings in reason"
+        elif integrity != "pass":
+            return "blocked", f"integrity_status is {integrity or 'missing'}"
+        if row["confidence"] not in ("high", "medium"):
+            return "blocked", "low confidence" if row["confidence"] == "low" else "missing or invalid confidence"
+        if key == "partial" or (row.get("eval_type") or "").strip().endswith("_proxy"):
+            if (is_placeholder(row.get("revision") or "") or
+                    " ".join(row["revision"].split()) == " ".join((row.get("claim") or "").split())):
+                return "blocked", "missing narrower revision wording: write nothing until it has one"
+            return "restricted", "write only what the ledger's revision column allows"
         return "open", ""
-    if key == "partial":
-        if "revision" in row and is_placeholder(row["revision"] or ""):
-            return "blocked", "partial without narrower revision wording: write nothing until it has one"
-        return "restricted", "write only what the ledger's revision column allows"
     if key == "no":
         return "blocked", "verdict is no"
     if key == "review_unavailable":
@@ -200,7 +215,7 @@ def gate_rows(contract_path, ledger_path):
         rows.append(dict(claim_id=cid, primary=claim["primary"].lower() == "true", status=status,
                          reason=note, revision=((row or {}).get("revision") or "").strip(),
                          integrity_status=(row or {}).get("integrity_status", "")))
-    return {"claims": rows, "orphans": sorted(set(ledger) - {r["claim_id"] for r in rows})}
+    return {"scope": "static", "claims": rows, "orphans": sorted(set(ledger) - {r["claim_id"] for r in rows})}
 
 
 def cmd_gate(args) -> int:
@@ -215,7 +230,7 @@ def cmd_gate(args) -> int:
         print(f"{row['claim_id']:<6}{row['status']:<12}{note}")
     for cid in report["orphans"]:
         print(f"  warning: ledger row {cid} is not a claim in the contract")
-    print("gate: " + ("some claims may not enter the results text" if worst else "every contract claim may be written, within its status"))
+    print("gate: " + ("some claims may not enter the results text" if worst else "static checks passed; managed projects still require validated writable scope"))
     return worst
 
 
@@ -253,9 +268,7 @@ def cmd_check_links(args) -> int:
             continue
         status, _ = status_of(ledger.get(linked[mid]))
         crow = ledger.get(linked[mid])
-        ceiling = 0 if crow is None else CEILING.get((crow["verdict"] or "").strip().lower(), 0)
-        if status == "blocked":
-            ceiling = 0
+        ceiling = CEILING[status]
         if RANK[verdict] > ceiling:
             names = {3: "supported", 2: "partial", 0: "unsupported or cannot-check"}
             errors.append(

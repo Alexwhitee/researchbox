@@ -195,7 +195,7 @@ class GateCmd(Base):
         led = self.ledger([claim_row("C1", "yes", self.tmp), claim_row("C2", "partial", self.tmp, revision="on Z only")])
         code, out, _ = run("gate", self.contract(), led)
         self.assertEqual(code, 1)
-        lines = {l.split()[0]: l for l in out.splitlines() if l.startswith("C")}
+        lines = {row.split()[0]: row for row in out.splitlines() if row.startswith("C")}
         self.assertIn("open", lines["C1"])
         self.assertIn("restricted", lines["C2"])
         self.assertIn("on Z only", lines["C2"])
@@ -215,7 +215,7 @@ class GateCmd(Base):
         code, out, _ = run("gate", self.contract(), led)
         self.assertEqual(code, 1)
         for cid in ("C1", "C2", "C3"):
-            line = next(l for l in out.splitlines() if l.startswith(cid))
+            line = next(row for row in out.splitlines() if row.startswith(cid))
             self.assertIn("blocked", line)
 
     def test_partial_without_revision_says_write_nothing(self):
@@ -238,6 +238,27 @@ class GateCmd(Base):
 
 
 class CheckLinks(Base):
+    def test_gate_and_links_share_integrity_and_proxy_ceilings(self):
+        for fields, ceiling in [
+            ({"integrity_status": "unavailable"}, "blocked"), ({"integrity_status": ""}, "blocked"),
+            ({"integrity_status": "warn"}, "blocked"), ({"confidence": "low"}, "blocked"),
+            ({"integrity_status": "warn", "reason": "unrelated trace reconciled"}, "open"),
+            ({"eval_type": "synthetic_proxy"}, "restricted"),
+            ({"eval_type": " SYNTHETIC_PROXY "}, "restricted"),
+            ({"eval_type": "synthetic_proxy", "revision": "claim C1"}, "blocked"),
+            ({"confidence": ""}, "blocked"),
+            ({"eval_type": "synthetic_proxy", "revision": ""}, "blocked"),
+        ]:
+            with self.subTest(fields=fields):
+                led = self.ledger([claim_row("C1", "yes", self.tmp, **fields)])
+                _, report, _ = run("gate", "--json", self.contract(), led)
+                self.assertEqual(json.loads(report)["scope"], "static")
+                self.assertEqual(json.loads(report)["claims"][0]["status"], ceiling)
+                ms = self.ms([ms_row("C001", "supported")])
+                code, _, _ = run("check-links", ms, self.links([("C001", "C1")]), led)
+                self.assertEqual(code, int(ceiling != "open"))
+
+
     def ledger3(self):
         return self.ledger([claim_row("C1", "yes", self.tmp), claim_row("C2", "partial", self.tmp), claim_row("C3", "no", self.tmp)])
 

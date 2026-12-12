@@ -9,7 +9,8 @@ import subprocess
 import sys
 import time
 
-from workflow_state import artifact, local, read, require, verify
+from workflow_claims import check_quantities
+from workflow_state import artifact, local, read, require, verification_hash, verify
 
 SCRIPTS = Path(__file__).resolve().parent
 SKILLS = SCRIPTS.parents[1]
@@ -115,6 +116,7 @@ def contract(root, s):
 def protocol(data):
     for k in ("baseline", "metric", "unit", "rationale", "uncertainty", "alternative", "inconclusive"):
         require(isinstance(data.get(k), str) and data[k].strip(), f"missing pilot protocol: {k}")
+    require(data.get("scale", "raw") in ("raw", "fraction"), "unknown metric scale")
     require(data.get("direction") in ("higher", "lower"), "specify metric direction")
     for key in ("min_delta", "stop_delta"):
         require(type(data.get(key)) in (int, float) and math.isfinite(data[key]), "invalid effect threshold")
@@ -189,7 +191,7 @@ def comparison_inputs(root, obj, registered, key):
                     "comparison arm is not a registered result")
             used.add(raw)
         require(len(used) == 2, "comparison requires distinct results")
-    return used, (obj["metrics"]["candidate_" + mode], obj["metrics"]["baseline_" + mode])
+    return used, (obj["metrics"]["candidate_" + mode], obj["metrics"]["baseline_" + mode], mode)
 
 
 def formal_effect(root, registered, used, key, pair):
@@ -204,12 +206,16 @@ def formal_effect(root, registered, used, key, pair):
             return None
         value = metric(read(local(root, next(iter(used)))), key)
         test = rule["test"]
-        passed = (test == "estimate" or (test == "at_most" and value <= rule["limit"])
+        passed = ((test == "at_most" and value <= rule["limit"])
                   or (test == "at_least" and value >= rule["limit"]))
         return dict(rule, value=value, passed=passed)
     primary, direction = rule["metric"], rule["direction"]
     if direction not in ("higher", "lower"):
         return None
+    fraction = rule.get("fraction", False)
+    if pair is not None:
+        fraction = pair[2] == "accuracy"
+        pair = pair[:2]
     if pair is None:
         if key != primary:
             return None
@@ -220,7 +226,30 @@ def formal_effect(root, registered, used, key, pair):
     measured, baseline = pair
     delta = (measured - baseline) * (1 if direction == "higher" else -1)
     require(math.isfinite(delta), "non-finite formal effect")
-    return dict(candidate=measured, baseline=baseline, direction=direction, delta=delta, passed=delta > 0)
+    return dict(candidate=measured, baseline=baseline, direction=direction, delta=delta, fraction=fraction, passed=delta > 0)
+
+
+def coverage_conflicts(root, registered, used, key):
+    """Keep contrary outcomes even when the current ledger cites only a successful supplement."""
+    groups = {}
+    for path, meta in registered.items():
+        groups.setdefault(meta["card"], set()).add(path)
+    conflicts = []
+    for card, paths in groups.items():
+        if paths <= used and len(groups) == 1:
+            continue
+        if any(registered[p]["paired"] for p in paths):
+            if paths <= used:
+                continue
+            conflicts.append(f"{card} 的配对报告未纳入本次比较")
+            continue
+        prior = formal_effect(root, registered, paths, key, None)
+        if prior is None:
+            conflicts.append(f"{card} 缺少同口径判据")
+        elif not prior["passed"]:
+            value = prior.get("delta", prior.get("value"))
+            conflicts.append(f"{card} 未通过判据（{value:g}）")
+    return conflicts
 
 
 def evaluate(root, s, data):
@@ -229,7 +258,8 @@ def evaluate(root, s, data):
     contract_path = verify(root, s["artifacts"]["contract"])
     claims = contract(root, s)
     ledger = local(root, data["ledger"])
-    records = rows(ledger)
+    require(getattr(ledger_map, "GATE_VERSION", None) == 3, "incompatible ledger_map: update the workflow contracts")
+    records = [ledger_map.normalize_row(row) for row in rows(ledger)]
     errors, warnings = claim_ledger.validate(records, root, precise=True)
     require(not errors, f"invalid evidence: {errors}")
     table = ledger_map.gate_rows(contract_path, ledger)
@@ -259,10 +289,7 @@ def evaluate(root, s, data):
             continue
         claim = by_id[cid]
         proof = data.get("checks", {}).get(cid, {})
-        if row["integrity_status"] != "pass" and not (
-                row["integrity_status"] == "warn" and proof.get("warning_resolution")):
-            continue
-        if claim["confidence"] == "low" or not all(proof.get(k) is True for k in
+        if not all(proof.get(k) is True for k in
                 ("recomputed", "fair", "independent", "uncertainty", "alternatives")):
             continue
         name, key, _ = claim_ledger.split_pointer(claim["evidence_pointer"])
@@ -298,14 +325,28 @@ def evaluate(root, s, data):
         if effect is None:
             warnings.append(f"{cid}: 无法复核预定指标、基线或正式判据，暂不可写。")
             continue
+        if effect.get("test") == "estimate":
+            evidence.append(pointer)
+            limitations.append(f"- {cid} 仅报告观测值 {key} = {effect['value']:g}（{name}），不能据此确认比较性论断。")
+            continue
         if not effect["passed"]:
             detail = f"向好差值 {effect['delta']:g}" if "delta" in effect else f"{key} = {effect['value']:g}"
             warnings.append(f"{cid}: {detail}，未通过正式判据。请记录负结果或证据不足。")
             continue
+        if any(not registered[p].get("checked_units") and not registered[p]["paired"] for p in used):
+            limitations.append(f"- {cid} 缺少完整的样本标识，独立性仅由宿主审查，程序未核实。")
+        conflicts = coverage_conflicts(root, registered, used, key)
+        if conflicts:
+            limitations.append(f"- {cid} " + "；".join(conflicts))
+            if not (claim["verdict"] == "partial" and row["revision"].strip() != claim["claim"].strip()
+                    and isinstance(proof.get("coverage_limit"), str) and proof["coverage_limit"].strip()):
+                warnings.append(f"{cid}: 正式结果不一致，需限定结论并说明适用范围。")
+                continue
+            limitations.append(f"- {cid} {proof['coverage_limit']}")
         evidence.append(pointer)
         if any(w.startswith(cid + ":") for w in warnings) and not proof.get("warning_resolution"):
             continue
-        narrow = row["status"] == "restricted" or claim["eval_type"].endswith("_proxy")
+        narrow = row["status"] == "restricted"
         wording = row["revision"] if narrow else claim["claim"]
         if not wording:
             continue
@@ -313,20 +354,25 @@ def evaluate(root, s, data):
                          "effect": effect}
         if proof.get("minimum_met") is True and proof.get("valuable") is True:
             checked.add(cid)
-    s.update(writable=writable, evidence=evidence, sufficient=bool(primary) and primary <= checked,
+    for item in table["claims"]:
+        if item["status"] in ("open", "restricted") and item["claim_id"] not in writable:
+            item.update(status="blocked", reason="未通过受管证据复核，请查看审计限制与警告。")
+    s.update(evidence_version=2, writable=writable, evidence=evidence, sufficient=bool(primary) and primary <= checked,
              findings=table["claims"], warnings=warnings, limitations=limitations, summary=data["summary"])
     return s["sufficient"]
 
 
 def verify_evidence(root, s):
     from workflow_runs import formal_sources
+    file_hash = verification_hash()
     for name in ("ledger", "contract", "audit"):
-        verify(root, s["artifacts"][name])
+        verify(root, s["artifacts"][name], file_hash)
     for pointer in s["evidence"]:
-        verify(root, pointer)
-    sources = formal_sources(root, s)
+        verify(root, pointer, file_hash)
+    sources = formal_sources(root, s, file_hash)
     require(all(sources.get(cid) for cid in s["writable"]), "formal sources missing")
-    require(all("effect" in item for item in s["writable"].values()), "re-audit legacy claims against formal results")
+    require(not s["writable"] or (s.get("evidence_version") == 2 and all("effect" in item for item in s["writable"].values())),
+            "re-audit legacy claims against formal results")
 
 
 def check_writing(root, s):
@@ -409,6 +455,7 @@ def finish_draft(root, s, data):
             target = evidence_target(root, item["pointer"])
             require(evidence_target(root, row["evidence_pointer"]) == target
                     and local(root, row["source_file"]) == target[0], "manuscript cites a different result")
+            check_quantities(row["text"], item["effect"])
             if item["restricted"]:
                 require(" ".join(row["text"].split()).rstrip(".。") == " ".join(item["wording"].split()).rstrip(".。"),
                         "use the exact restricted wording")
