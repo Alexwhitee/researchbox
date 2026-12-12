@@ -357,3 +357,36 @@ def test_A35_resume_rechecks_completed_draft(tmp_path):
     assert out["previous_draft"]["path"] == "paper.md"
     p.analyze()
     assert p.out["stage"] == "write"
+
+
+def test_contract_edit_is_read_only_until_resume_and_replans(tmp_path):
+    p = Project(tmp_path, mode="auto")
+    p.full()
+    p.analyze()
+    p.draft()
+    before = load(tmp_path)
+    path = tmp_path / "PAPER_CONTRACT.md"
+    path.write_text(path.read_text().replace("increases score", "reduces error"))
+    for cmd in ("status", "report"):
+        out = p.call(cmd)
+        assert (out["status"], out["stage"]) == ("recovery_required", "audit")
+        assert not out["writable"] and "draft" not in out["artifacts"]
+        assert load(tmp_path) == before
+    first = p.call("resume")
+    assert first == p.call("resume")
+    assert first["budget"]["consumed"] == before["budget"]["consumed"]
+    assert all("expired" in d for d in load(tmp_path)["decisions"] if d["gate"] == "G4")
+    p.event("change", kind="protocol", reason="adopt revised contract")
+    assert p.out["stage"] == "plan" and not p.out["writable"]
+    assert p.out["previous_draft"] == before["artifacts"]["draft"]
+
+
+def test_paused_invalid_evidence_never_resumes_on_query(tmp_path):
+    p = Project(tmp_path, mode="auto")
+    p.full()
+    p.analyze()
+    p.call("pause")
+    (tmp_path / "audit.md").unlink()
+    for cmd in ("status", "report"):
+        assert p.call(cmd)["status"] == "paused" and not p.out["writable"]
+    assert p.call("resume")["stage"] == "audit"

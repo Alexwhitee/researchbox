@@ -342,6 +342,33 @@ def detach_delivery(s):
 
 def review_delivery(root, s, *, readonly=False):
     """Reopen only the delivery, never overwrite an edited manuscript or renew execution grants."""
+    if s["status"] == "stopped":
+        s.update(writable={}, sufficient=False)
+        return
+    paused = s["status"] == "paused"
+    if s["status"] == "recovery_required":
+        try:
+            verify(root, s["artifacts"]["contract"])
+        except (ValueError, OSError):
+            return
+        s["reason"] = "合同已恢复，须重新审计。"
+        if not readonly:
+            s["status"] = "active"
+    if "ledger" in s["artifacts"] and s["stage"] in ("write", "conclude", "done"):
+        try:
+            verify_evidence(root, s)
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            change(root, s, dict(kind="result", reason=f"evidence changed: {exc}"), source="system")
+            s["reason"] = f"证据变动，需重新审计。{exc}"
+            try:
+                verify(root, s["artifacts"]["contract"])
+            except (ValueError, OSError):
+                s.update(status="recovery_required", reason="合同已变动。恢复原合同后 resume，或显式变更协议重做计划。")
+            if paused:
+                s["status"] = "paused"
+            elif readonly:
+                s["status"] = "recovery_required"
+            return
     if "draft" not in s["artifacts"] or s["stage"] != "done" or s["status"] != "finished":
         return
     try:
@@ -399,10 +426,15 @@ def change(root, s, data, source="human"):
     require(kind in stages, "unknown change type")
     stage = stages[kind]
     if kind == "result":
-        require(s.get("imports") or any(b["kind"] in runs.FORMAL for b in s["batches"]),
+        require(source == "system" or s.get("imports") or any(b["kind"] in runs.FORMAL for b in s["batches"]),
                 "no results to re-audit")
-        claims = data.get("claims", list(contract(root, s)))
-        require(isinstance(claims, list) and claims and set(claims) <= contract(root, s).keys(), "unknown claim")
+        # Invalidation must not depend on reading a file that triggered the invalidation.
+        known = [item["claim_id"] for item in s.get("findings", [])] or list(s.get("writable", {}))
+        if not known and source != "system":
+            known = list(contract(root, s))
+        claims = data.get("claims", known)
+        require(isinstance(claims, list) and (claims or source == "system") and set(claims) <= set(known),
+                "unknown claim")
         if s["artifacts"].get("draft"):
             try:
                 verify(root, s["artifacts"]["draft"])
@@ -429,12 +461,14 @@ def change(root, s, data, source="human"):
                 stage = "investigate"
         if kind != "resources" or data.get("invalidate_trial") is True:
             s["round"] += 1
-            for k in ("summary", "findings", "warnings", "evidence", "impact", "previous_draft",
+            if "draft" in s["artifacts"]:
+                detach_delivery(s)
+            for k in ("summary", "findings", "warnings", "evidence", "impact",
                       "impact_locations", "recommendation", "limitations"):
                 s.pop(k, None)
             for k in ("ledger", "audit", "draft", "ms_ledger", "links", "visual_links"):
                 s["artifacts"].pop(k, None)
-            s.update(checks={}, gaps=[], writable={}, imports=[])
+            s.update(checks={}, gaps=[], writable={}, sufficient=False, imports=[])
             s.pop("extra_probe", None)
         if kind == "direction":
             s.update(selected_idea=None, backup_ideas=[])
@@ -546,7 +580,7 @@ def status(s):
     if pending:
         next_action = "wait for " + pending["gate"]
     if s["status"] == "recovery_required":
-        next_action = "resume to recheck delivery"
+        next_action = "restore changed inputs or revise protocol, then resume" if s["stage"] == "audit" else "resume to recheck delivery"
     if s["status"] in ("paused", "stopped"):
         next_action = s["status"]
     out = {k: s[k] for k in ("project_id", "revision", "goal", "target", "round", "human_gates", "stage",
@@ -634,13 +668,6 @@ def control(root, s, cmd, data):
         if s["status"] == "paused":
             s["status"] = "active"
         runs.reconcile(root, s)
-        if "ledger" in s["artifacts"] and s["stage"] in ("write", "conclude", "done"):
-            try:
-                verify_evidence(root, s)
-            except (ValueError, OSError, KeyError, TypeError) as exc:
-                change(root, s, dict(kind="result", reason=f"evidence changed: {exc}"), source="system")
-                report(root, s)
-                return
         review_delivery(root, s)
         if s.get("grant"):
             b = runs.active(root, s, s["batches"][-1]["id"])
@@ -649,7 +676,7 @@ def control(root, s, cmd, data):
         return
     s["status"] = "paused" if cmd == "pause" else "stopped"
     if cmd == "stop":
-        s["pending_decision"] = None
+        s.update(pending_decision=None, writable={}, sufficient=False)
     if s.get("grant"):
         b = s["batches"][-1]
         folder = local(root, "runs/_batches/" + b["id"])
@@ -734,7 +761,8 @@ def apply(root, cmd, data=None, batch=None):
             control(root, s, cmd, data)
         else:
             raise ValueError("unknown operation")
-    if s["status"] in ("finished", "stopped") or s["stage"] in ("conclude", "write"):
+    if (s["status"] in ("finished", "stopped", "recovery_required") or s["stage"] in ("conclude", "write")
+            or (cmd == "resume" and s["stage"] == "audit" and s.get("impact"))):
         report(root, s)
     return status(s)
 
