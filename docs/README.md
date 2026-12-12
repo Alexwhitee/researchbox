@@ -5,6 +5,8 @@
 | 位置 | 内容 |
 |---|---|
 | `USER_GUIDE.md` | 使用手册，也是 Cloudflare 站点手册的内容源 |
+| [RESEARCH_WORKFLOW_REQUIREMENTS.md](RESEARCH_WORKFLOW_REQUIREMENTS.md) | 科研工作流需求、基线审查与确定的产品选项 |
+| [连续科研演练](walkthrough/CONTINUOUS_RESEARCH.md) | 人工与自动模式、补证、跨会话恢复、离线验收和真实后端边界 |
 | `NATURE_INTEGRATION.md` | 逐项记录 nature-skills 的能力对应、移植取舍及依赖 |
 | `REVIEW.md` | 仓库审查发现、修复与核验范围 |
 | `walkthrough/` | 用真实脚本跑通的合同 → 实验计划 → 论断账本 → 写作门控 → 稿件核对演练，夹具全是合成数据。重新生成：`python docs/walkthrough/run_walkthrough.py` |

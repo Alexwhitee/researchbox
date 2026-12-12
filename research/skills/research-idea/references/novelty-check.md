@@ -1,6 +1,6 @@
 # 查新判定指南
 
-在低成本价值筛选后阅读。拟保留的研究候选必须做候选级查新：围绕直接近邻、等价假设、反方证据和适用边界写出 5–25 条显式查询（含 5–10 个英文关键词和 2–5 个核心问题），用 `literature-search` 检索并得到去重后的候选清单与来源记录；每个候选的查新材料单独存放（如 `novelty/C1/`），判定与来源相对路径一起保存。
+在低成本价值筛选后阅读。拟保留的研究候选必须做候选级查新：围绕直接近邻、等价假设、反方证据和适用边界写出 5–25 条显式查询（含 5–10 个英文关键词和 2–5 个核心问题），用 `literature-search` 检索并得到去重后的候选清单与来源记录；每个候选的查新材料单独存放（如 `novelty/I1/`），判定与来源相对路径一起保存。
 
 检索只负责召回、规范化、去重和来源记录，不认证相关性、新颖性或结论。主 Agent 必须逐条阅读去重后的候选，记录查询、候选数量和覆盖状态，再结合研究脉络 map 与精读证据（`paper-deep-reader`）完成语义判断。
 
@@ -23,26 +23,39 @@
 
 科学问题或假设实质改写后重新查新。全部淘汰按主流程进行有限重新探索；既不能无限生成，也不能将资料不足写成无合格候选。
 
-## 最小判定记录
+## 从候选到可核验的主张
 
-每个拟保留候选保存 `novelty-decision.json`，字段如下（值是填写说明，不可当作已完成证据）：
+从当前 draft 逐字摘取 1–3 条足以改变立项判断的连续主张，排除背景、文献综述和泛泛目标。没有主张时先收窄问题。每个候选合并 5–25 条去重查询，按领域惯用术语、跨领域等价机制、最强简单方案、反方证据和适用边界设计。前作即便未录用也要考虑。以机制与可辨别预测筛查，不能只按同词、年份、引用量排序。
+
+在 literature-search 技能目录用模式 B 的 search_runner.py run 生成查询包，再用 validate 校验。为每条主张关联成功执行的查询原文。同一检索范围下跨主张复用相同查询和文献池。保留早先失败记录，新查询写到新目录。在判断新颖性的前作上核对四项内容。
+
+| 字段 | 判断 |
+|---|---|
+| problem | 目标、可用信息和评价条件是否等价 |
+| mechanism | 核心计算或决策是否一致，简单调整是否已足够 |
+| insight | 前作实际验证了什么，哪些只属于推测或未来计划 |
+| domain | 场景条件是否真正改变预测或可识别的关系 |
+
+## 记录与动作
+
+在 [工作记录](investigation.md) 的 decide 命令中提交如下结构。脚本保存带输入快照的 novelty-decision.json。每个 match.ref 指向 position 中包含原文位置和短引的 R 记录，其 record_id 必须出现在该主张的检索结果中。引文图发现的近邻先按原题名或标识补入可审计文献池，再精读。关键全文缺失时标未定，不能删掉该近邻来通过校验。
 
 ```json
 {
-  "candidate_id": "C1",
-  "execution_status": "complete / incomplete / not_required",
-  "novelty_status": "未研究 / 部分研究但关键缺口存在 / 已充分研究 / 未定",
-  "direct_answer": "已有答案及适用条件",
-  "equivalent_hypothesis_tested": "等价性判断和待确认部分",
-  "key_gap": "证据支持的剩余未知",
-  "scientific_delta": "差异为什么改变认识或决策",
-  "nearest_work": [{"ref": "Search record ID / R1", "role": "direct-neighbor", "evidence_depth": "abstract / fulltext", "decisive_neighbor": true, "comparison": "共同问题、已有答案、差异及定位"}],
-  "pipeline_ready": true,
-  "scientific_evidence_sufficient": false,
-  "claim_eligible": false,
-  "source_refs": ["可复核的本轮查新来源"],
-  "decision": "保留 / 实质重构 / 工程事项 / 淘汰 / 待补证据"
+  "candidate_id":"I1","action":"keep","reason":"新预测会影响小样本决策",
+  "execution_status":"complete","novelty_status":"部分研究但关键缺口存在",
+  "searches":["search/base"],"gaps":[],
+  "claims":[{
+    "text":"小样本更易翻转","delta":"预先定义翻转概率随规模的变化",
+    "queries":["ranking reversal","ordering instability","paired subsampling","stable ranking","small test sets"],
+    "matches":[{"ref":"R1","decisive":true,"overlap":"partial","problem":"均判断排名可靠性",
+      "mechanism":"都用配对重采样","insight":"前作报告整体方差","domain":"同类评测任务",
+      "delta":"检验规模依赖，核实原文是否报告分层结果"}]
+  }]
 }
 ```
 
-价值筛选已经足以淘汰的工程/平凡候选无需完整查新，但保留淘汰依据、反方证据和 not_required 理由。`novelty` 阶段证据角色仍必需；零候选时用覆盖所有淘汰项的汇总。若任何关键淘汰理由依赖尚不可得的文献或未执行核验，业务结论为 insufficient。
+- keep 只用于未研究或部分研究但关键缺口存在。每条主张至少核对一个决定性正文近邻。overlap 用 high、partial、low，按实际重合给出理由，不能用相似轴数自动定性。
+- investigate 记录 reason、已有 searches 和 followup，如 `{"candidate_id":"I1","action":"investigate","reason":"缺分层结果","searches":["search/base"],"followup":["subgroup rank flips"]}`。仅新增 1–3 条未成功执行的查询，单独用 `--min-queries 1 --max-queries 3` 跑一次，提交 supplement 的 `{"candidate_id":"I1","search":"search/followup"}`。若证据改变，先更新 position，再重新 decide。仍缺证时再次记录 investigate，省略 followup，保留原稿并说明缺口。
+- retire 的重复研究判定要求已充分研究、决定性正文高度重合且实际覆盖核心主张。若违反明确资源限制，提供 resource 原话。价值审问已足以淘汰时填 execution_status 为 not_required，提供 merit_ref、counterargument 和 reason。未知条件不构成否决。
+- park 记录 reason 和 restart，保留待重启条件。仅有暂存或证据不足的方向时不作全池淘汰判断。

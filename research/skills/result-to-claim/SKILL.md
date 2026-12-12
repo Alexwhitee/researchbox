@@ -42,6 +42,8 @@ are good. A claim is never rounded up: `partial` stays `partial`.
 
 ## Core procedure
 
+For a managed project, run validation with `--precise`. Point at a numeric leaf such as `results/main.json#em.R` or an eligible comparison metric. Verify method, unit and actual seed coverage. Return the ledger and audit to `experiment-pipeline` for one G4 decision across primary claims. The per-claim routing below supplies recommendations only.
+
 1. **Collect results and claims.** The intended claims (from the research proposal, plan or notes), the
    experiments run (method, dataset, config), main metrics with baseline deltas, which experiments are done
    versus still running, known caveats, and where raw outputs live (result files, logs, a tracking service

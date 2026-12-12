@@ -19,6 +19,23 @@ class ReportChecks(unittest.TestCase):
     def test_example_passes(self):
         self.assertEqual(self.errs(GOOD), [])
 
+    def test_eligible_needs_all_gates(self):
+        ready = (GOOD.replace("review: self-review", "review: complete")
+                 .replace("claim_eligible: false", "claim_eligible: true")
+                 .replace("evidence_sufficient: false", "evidence_sufficient: true"))
+        self.assertEqual(self.errs(ready), [])
+        for key in c.BOOL_KEYS[:-1]:
+            self.assertTrue(self.errs(ready.replace(key + ": true", key + ": false")))
+        for key in c.STATUS_KEYS:
+            self.assertTrue(self.errs(ready.replace(key + ": complete", key + ": incomplete")))
+        self.assertTrue(self.errs(ready.replace("部分研究但关键缺口存在", "未定")))
+
+    def test_reference_identity(self):
+        for before, after in (("[1](#ref-1)", "[9](#ref-1)"), ("</a>[2]", "</a>[7]"),
+                              ("R2: 2", "R2: 1"), ("R2: 2", "R3: 1\n  R2: 2"),
+                              ("R2: 2", "R1: 2\n  R2: 2")):
+            self.assertTrue(self.errs(GOOD.replace(before, after)))
+
     def test_missing_frontmatter(self):
         self.assertIn("missing YAML frontmatter", self.errs("# x\n"))
 

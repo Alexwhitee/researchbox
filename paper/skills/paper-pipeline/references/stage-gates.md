@@ -23,14 +23,15 @@ If missing, ask for it; there is no upstream skill.
 has a topic, `literature-review-zh` (deep research mode) freezes the questions itself as its first step, so
 this gate passes with a topic plus the author's confirmation.
 
-**Plan the paper.** Gate: an idea that survived `research-idea`, plus results or
-a concrete plan for them. A technique paper goes to `tech-paper-template`; a
+**Plan the paper.** For a `research-idea` handoff, require a checked full recommendation
+with `claim_eligible: true` and the selected direction from the author or delegated G1. A pilot design can
+inform planning without establishing a result. A technique paper goes to `tech-paper-template`; a
 benchmark or evaluation paper goes to `tech-paper-template`.
 
 **Experiments.** Gate: the contract's Claims table, with stable ids `C1`, `C2`. The experiment chain starts at
 `experiment-pipeline` and returns a claim ledger with one verdict (`yes`, `partial`, `no`) per claim, checked
-against the raw outputs. Writing a results section before that ledger exists is a failed gate, recorded as an
-override if the author proceeds. Sections that report no new result (background, method, related work) do not
+against the raw outputs. A missing ledger blocks results prose, including after an override.
+Sections that report no new result (background, method, related work) do not
 wait for it.
 
 **Survey paper.** Gate: scope and readership. Searching is delegated to

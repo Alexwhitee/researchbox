@@ -2,7 +2,7 @@
   "experiment_id": "E0001",
   "card_revision": 1,
   "approved": false,
-  "status_note": "set approved to true only after the author approved this card",
+  "status_note": "Standalone card only. Managed projects generate a frozen card from the plan and decision.",
   "purpose": "What this experiment is the direct test of.",
   "hypothesis": "A falsifiable expected relationship.",
   "datasets": ["dataset_id"],

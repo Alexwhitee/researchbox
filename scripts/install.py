@@ -11,6 +11,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PACKS = ("router", "research", "paper", "thesis", "presentation")
 AGENT_DIRS = {"claude": ".claude/skills", "codex": ".agents/skills"}
+WORKFLOW_TOOLS = {
+    "experiment-pipeline": ("workflow.py", "workflow_policy.py", "workflow_state.py", "workflow_runs.py",
+                            "contracts/ledger_map.py"),
+    "experiment-plan": ("validate_cards.py",),
+    "experiment-run": ("run_manifest.py", "shared/runtime_runner.py"),
+    "experiment-queue": ("queue_manager.py",),
+    "research-idea": ("check_idea_report.py", "idea_run.py", "idea_evidence.py"),
+    "result-to-claim": ("claim_ledger.py",),
+}
 
 
 def main() -> int:
@@ -45,6 +54,12 @@ def main() -> int:
             target.mkdir()
         except FileExistsError:
             print(f"kept existing {target}")
+            for tool in WORKFLOW_TOOLS.get(source.name, ()):
+                installed = target / "scripts" / tool
+                canonical = ROOT / tool if tool.startswith("contracts/") else source / "scripts" / tool
+                if not installed.is_file() or installed.read_bytes() != canonical.read_bytes():
+                    print(f"warning: workflow tool missing or different: {installed}. "
+                          "Check compatibility or install in a clean directory.", file=sys.stderr)
             continue
 
         def ignore_copy(path, names):
@@ -57,6 +72,11 @@ def main() -> int:
         try:
             # Publish the entry point last so the agent never discovers a partial copy.
             shutil.copytree(source, target, dirs_exist_ok=True, ignore=ignore_copy)
+            if source.name == "experiment-pipeline":
+                contracts = target / "scripts" / "contracts"
+                contracts.mkdir(parents=True, exist_ok=True)
+                for name in ("ledger_map.py", "PAPER_CONTRACT.md", "CLAIM_LEDGER.md", "FIDELITY.md"):
+                    shutil.copy2(ROOT / "contracts" / name, contracts / name)
             pending = target / ".SKILL.md.installing"
             shutil.copy2(source / "SKILL.md", pending)
             pending.rename(target / "SKILL.md")

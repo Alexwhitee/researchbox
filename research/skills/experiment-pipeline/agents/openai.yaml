@@ -1,4 +1,4 @@
 interface:
   display_name: "Experiment Pipeline"
-  short_description: "Routes the experiment part of a thesis or paper through its lifecycle, for a local no-GPU setup or..."
-  default_prompt: "Use $experiment-pipeline on my paper materials. Read its SKILL.md first and ask only for the inputs it lists as required."
+  short_description: "Plan, run and resume evidence-backed research projects"
+  default_prompt: "Use $experiment-pipeline to advance my research project within my resource limits."

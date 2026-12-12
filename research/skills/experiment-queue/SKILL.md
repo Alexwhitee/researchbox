@@ -21,6 +21,10 @@ dependencies, and writes `queue_state.json` after every step, so it survives a d
 and can be restarted. `scripts/build_manifest.py` expands a grid spec into the manifest, and
 `scripts/queue_status.py` reads the state file for progress and the summary report.
 
+Managed projects use the strict scheduler through `experiment-pipeline` dispatch on the authorized host.
+Require a matching frozen manifest, successful worker receipt, new output, valid prerequisites, deadline and stop file.
+Reuse the approved batch without another go-ahead. The standalone procedure below retains its legacy defaults.
+
 The queue only schedules. Whether a result is valid, and what it supports, is decided elsewhere
 (`result-audit`, `result-to-claim`). A job counts as `completed` when its expected output file
 exists, nothing more.
@@ -87,7 +91,7 @@ exists, nothing more.
 ## Boundaries
 
 - Nothing is launched before the user approves the dry-run plan; no job outside an approved card is added.
-- `completed` means "expected output exists". Never report a result as good, or a claim as
+- For standalone non-strict queues `completed` means "expected output exists". Never report a result as good, or a claim as
   supported, from queue state alone.
 - `stuck` is terminal and also releases dependent phases: a failed teacher still lets its students
   launch against a missing checkpoint. Check `stuck` jobs before trusting a dependent phase.

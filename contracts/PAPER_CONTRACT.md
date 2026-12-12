@@ -12,6 +12,9 @@
 
 ## 编号规则
 
+- 新调查的方向编号用 `I1`、`I2`。旧选题报告的 `C1` 也只表示候选。作者选定方向后在规划笔记记录来源，再按待证论断独立分配合同编号。一个选题可产生多行论断。沿用已有合同编号，不能直接复制候选编号。
+- 接收完整调查时核对报告与运行记录，只有 `recommended` 且 `claim_eligible: true` 可正式移交。最强替代解释填入 `anti_claim`，正式验证所需的对照、指标和证据边界填入 `minimum_convincing_evidence`。探索观察保留初步性质。
+
 - 研究论断编号为 `C<n>`（`C1`、`C2`，不补零）。这与 `experiment-plan` 的 `claims[].id` / `cards[].claim_id` 以及 `result-to-claim` 账本的 `claim_id` 已经一致，沿用即可。
 - **不要和稿件句子编号混淆**：`integrity-audit extract` 给稿件句子自动编 `C001`、`C002`（补零三位）。那是另一个编号空间。链接表里两者分别叫 `claim_ref`（研究论断）和 `ms_claim_id`（稿件句子），不要在任何新文件里再出现裸的 `claim_id` 同时指两种东西。
 

@@ -66,6 +66,8 @@ visual_mode: auto
 
 ## 2. 按需加载参考材料
 
+为 `research-idea` 准备证据时走 card 模式，复用已核准版本的 source_bundle.json。为决定性前作交付检索 record_id、版本、证据深度及支持具体比较的连续短引（至多 25 个英文词）。保留真实 PDF 页序或无页码原文块 ID。摘要中的沉默不能用来推断正文没有某项实验。区分作者设想、直接实测、转述他人结果与本轮推断。
+
 1. 先读 [references/visual-capability.md](references/visual-capability.md)，确定 `visual` 或 `text-only`。
 2. 读 [references/audience-profiles.md](references/audience-profiles.md)，解析“理解入口”和“技术上限”。
 3. 读 [references/reading-protocol.md](references/reading-protocol.md)，执行来源核对、深读与教学重构。

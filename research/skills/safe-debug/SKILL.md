@@ -33,7 +33,7 @@ Diagnose first, edit later. The skill reads the error or symptom, narrows the li
 1. Read the error carefully; ask for the full traceback and the command that produced it if missing.
 2. Optionally run the helper to classify and draft the outputs: `python scripts/safe_debug.py --error-file <log> | --error-text "<text>" [--output-dir <dir>] [--json]`. Treat its category as a first guess and verify against the code.
 3. State the likely cause category, the evidence (log lines, file and line), and the smallest safe fix. Do not edit repository code.
-4. Ask for explicit approval before any patch. For medium or high change scope, recommend a savepoint or branch first.
+4. Require patch approval. For a managed project use the current `experiment-pipeline` repair scope, keep the attempt count across sessions and revalidate changed inputs. Otherwise ask before editing. Preserve the previous version.
 5. After an approved patch, re-run only the failing step and report the result; record whether the fix touches data, split, metric, loss or model semantics.
 
 See: references/debug-policy.md

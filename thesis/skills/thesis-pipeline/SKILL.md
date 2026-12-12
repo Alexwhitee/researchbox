@@ -31,6 +31,8 @@ metadata:
 
 ## Core procedure
 
+受管课题在 G1 选定且审查合格后只填论文合同，方向可由作者选择或按委托选定。G4 进入写作时按证据范围交付章节论证安排、证据和对已有作者稿的修改建议。已有决定不重复询问。任何跳步均不能越过证据与资源限制。
+
 1. **判断阶段。** 先看工作区能回答什么：有无 `.tex` 工程、`.docx`、`.bib`、评阅意见、学校格式规范。仍不明确时只问一句：“手上有什么：选题和文献、章节草稿、完整初稿、评阅意见，还是答辩材料？”
 2. **选 skill。** 按下表指定一个主 skill，最多一个后续 skill。
 3. **查入口条件。** 条件不满足就说出缺什么、哪个 skill 能产出；作者明确要求越过时照做并记录。
@@ -58,6 +60,8 @@ metadata:
 | 答辩材料 | `beamer-talk`（Beamer/Typst）；要 `.pptx` 用 `defense-pptx`；海报 `academic-poster`；总体选择见 `presentation-pipeline` | 定稿论文 |
 
 ## 与其他链的关系
+
+从 `research-idea` 正式移交时，核实作者选定的方向、完整报告与工作记录校验、recommended 和 claim_eligible 为 true。快评只供讨论。论文合同按 `id | statement | primary | minimum_convincing_evidence | anti_claim | where` 填表。I 编号留在选题记录，C 编号按待证论断独立分配。把最强替代解释和正式验证要求交给实验链，在 where 标注章节。低成本探针不能直接写成学位论文结果。
 
 学位论文链自己决定阶段和顺序，不经过 `paper-pipeline`。实验由实验链完成并交出论断账本；图、幻灯片、海报的制作工具来自汇报层。
 论文链的 skill 只当作与语言无关的工具使用：`citation-checker`、`stats-audit`、`integrity-audit`、`paper-polish`、`presentation-pipeline`（图件设计模式）、`sr-screener`。

@@ -81,10 +81,18 @@ def catalog():
 
 def guide_page(entries):
     source = ROOT / "docs" / "USER_GUIDE.md"
+
+    def repository_link(match):
+        path = (source.parent / match[1]).resolve()
+        if not path.is_file():
+            raise ValueError(f"missing guide reference {match[1]}")
+        return f'href="{REPOSITORY}/blob/main/{path.relative_to(ROOT).as_posix()}{match[2] or ""}"'
+
     rendered = subprocess.run(
         ["pandoc", "--from=markdown-raw_html", "--to=html5", "--syntax-highlighting=none", str(source)],
         capture_output=True, encoding="utf-8", check=True,
     ).stdout
+    rendered = re.sub(r'href="((?:\.\./|walkthrough/)[^"#]+\.md)(#[^"]+)?"', repository_link, rendered)
     # Pandoc emits inline widths for Markdown tables. Site styling is served from CSS.
     rendered = re.sub(r'<col style="width: [\d.]+%"\s*/>', '<col>', rendered)
     rendered = rendered.replace("<table>", '<div class="table-scroll"><table>').replace("</table>", "</table></div>")

@@ -576,6 +576,10 @@ def main() -> int:
     parser.add_argument("--pause-after-tools", type=int)
     parser.add_argument("--source-adjacent-readme", action="store_true", help="Also write an owned RIGORPILOT_README.md beside the original README, preserving relative media context")
     args = parser.parse_args()
+    paths = (Path.cwd(), args.repo, args.output)
+    if any((base / ".researchbox").exists() for item in paths if item
+           for base in (Path(item).resolve(), *Path(item).resolve().parents)):
+        raise SystemExit("Managed project: use experiment-pipeline workflow.py status / dispatch")
     profile = load_model_profile(Path(args.model_profile))
     if profile["provider"] != "anthropic":
         parser.error("P1 supports the Anthropic Messages protocol; other adapters remain metadata-only")

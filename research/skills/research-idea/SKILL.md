@@ -3,11 +3,11 @@ name: research-idea
 description: >-
   Turns the user's materials (project background, results, a draft, a repo, or a vague lead) into a literature-grounded
   scientific question and a falsifiable hypothesis: builds a research map from audited literature, generates candidate
-  question-hypothesis pairs, runs candidate-level novelty checks and independent review rounds, and ends with a bounded
-  verdict (recommended, no qualified candidate, or insufficient evidence). Also has a quick-evaluation mode that scores one
+  question-hypothesis pairs, checks claims against prior work, reviews and revises proposals within a budget.
+  Also has a quick-evaluation mode that scores one
   finished idea on five dimensions. Use when the user asks for 提出科学问题,
   凝练可证伪假设, 找创新点, 研究想法是否有价值, 查新, 选题, evaluate this idea, score this idea, research idea.
-  Also covers 低成本探针 for choosing a topic. Not for experiment plans.
+  Also covers 提案返修, 接着上次选题, 换方向, 逐主张查新 and 低成本探针. Not for full experiment plans.
 metadata:
   stage: idea
 ---
@@ -20,13 +20,18 @@ metadata:
 
 ## 适用与不适用
 
-- 适用：用户有资料或线索，要在文献基础上找科学问题、凝练假设、判断想法值不值得做。
+- **生成**。从研究方向、现象、DOI、arXiv、题名、PDF 或笔记出发，建立定位后构造候选。
+- **返修**。保留作者原稿和备选，先检查稿中实际主张，再决定是否改稿或换题。只要求改行文时交给写作技能。
+- **续跑**。从课题的 `PIPELINE.md` 找到上次工作目录，先查 `status`，只补未完成或已失效的判断。
 - **快评模式**：用户已有一个成型想法，只想要快速打分与致命缺陷审查（五维框架 Higher、Faster、Stronger、Cheaper、Broader，加想法生命周期与学生能力匹配、范式转移探测、致命缺陷审计，英文评审式结论）：不走下面的完整流程，读 `references/idea-evaluator.md` 照做。完整流程做的是从证据生成并审问候选，可在最后把保留候选交给它做第二意见。
-  - 只要检索候选论文：用 `literature-search`。
-  - 只要写文献综述正文或做研究缺口综述：用 `literature-review-zh`，按交付语言选择中文综述或英文深度调研。
-  - 逐篇精读：用 `paper-deep-reader`。
-  - 要完整实验方案、消融矩阵、评测协议：用 `experiment-plan`（或 `experiment-pipeline`）。
-  - 不需要文献依据的普通头脑风暴：直接对话即可，不用本 skill。
+
+其他需求按交付物分流。
+
+- 只要检索候选论文：用 `literature-search`。
+- 只要写文献综述正文或做研究缺口综述：用 `literature-review-zh`，按交付语言选择中文综述或英文深度调研。
+- 逐篇精读：用 `paper-deep-reader`。
+- 要完整实验方案、消融矩阵、评测协议：用 `experiment-plan`（或 `experiment-pipeline`）。
+- 不需要文献依据的普通头脑风暴：直接对话即可，不用本 skill。
 
 ## 输入与产出
 
@@ -38,17 +43,16 @@ metadata:
 
 ## 核心流程
 
-1. **归纳输入。** 摘要目标贡献、服务的问题或决策、资源状态（已具备、明确没有、尚不清楚）。只保存必要且脱敏的内容。提出主题、5–10 个英文关键词、2–5 个核心问题。
-2. **文献证据。** 用 `literature-search` 检索并去重，逐条阅读全部候选而不是只看前几条；对入选的核心论文用 `paper-deep-reader` 精读（一篇一个任务，全文优先，只有摘要时收缩结论），记录来源、证据深度、问题、方法、结果、限制和支持或反驳关系。
-3. **研究脉络 map。** 按 `references/research-synthesis.md` 写出研究线比较、关键关系和稳定编号的机会点 O、核心论文锚点 R。来源关系与“待验证的综合判断”分开；时间先后、术语相似或测量差异不自动证明继承、因果或矛盾。
-4. **生成并筛选候选。** 首轮不预设最佳方向，初始探索 3–7 个候选，最终可保留一个或零个。每个候选写出问题、假设、关键预测、反证、价值与非平凡性、创新或颠覆潜力、最近工作增量、最强替代方向、可信度和投入、脉络依据。定义性假设、无知识增量、方法名代替机制或无意义的场景迁移优先重构或淘汰。全部不合格时，最多用新证据或新解释重新探索一次；资料不足就如实给“证据不足”。
-5. **价值审问。** 按 `references/merit-audit.md` 对候选做七维审问，再决定进入审查。
-6. **候选级查新。** 对每个拟保留的候选写 5–25 条查询（直接近邻、等价假设、反方证据、适用边界），用 `literature-search` 检索，按 `references/novelty-check.md` 给出判定。决定新颖性的近邻必须读全文；读不到时收缩结论并标注 `evidence_sufficient: false`，不用“没搜到”代替新颖性判断。
-7. **独立审查。** 按 `references/review-rounds.md` 做约定轮数的审查（默认 3 轮：价值否决、区分能力、重新选择）。独立性按环境降级并如实写明（全新上下文子代理、同会话分离审查、或交给用户或同行）；自我审查不能写成“多位专家一致认为”。按论证和反例综合，不按多数票。实质改写问题或假设后重新查新。
-8. **写报告并校验。** 按 `references/report-template.md` 写报告，运行 `python scripts/check_idea_report.py 报告.md`。脚本只检查结构（frontmatter、各分支必需章节、候选字段、可证伪措辞、引注与书目一一对应、有无泄露工作目录路径），不能判断科学上是否成立。
-9. **移交。** 推荐的候选需要实验方案时交给 `experiment-plan`；想要对保留候选做一次快评时，用快评模式（`references/idea-evaluator.md`）。
+完整调查使用 [工作记录与续跑](references/investigation.md)。由宿主读材料、作判断、调用本地脚本。快评跳过工作记录。不要把集成脚本或检索命令交给作者代跑。
 
-See: references/research-synthesis.md
+1. **锁定范围。** 在课题内建立独立工作目录，记录脱敏目标、资源（具备、明确没有、未知）、作者偏好和已有稿件。用 `init` 开始，在 `PIPELINE.md` 追加该目录的相对位置。
+2. **定位。** 用 `literature-search` 的可审计文献池跨分支检索，逐条筛查去重结果。选最多三篇关键种子，双向各追一层。核心论文用 `paper-deep-reader` 的证据卡模式核实原文。按 [研究综合](references/research-synthesis.md) 写 map、稳定 R/O 编号、最近前作、强基线、最简单解释及区分观察。先记 `position`，有关键缺口先补证。
+3. **筛选。** 按 [选题视角与论文尺度](references/research-taste.md) 和 [七维价值审问](references/merit-audit.md) 比较候选。生成模式首轮 3–7 项，返修模式从原稿和作者备选开始。用 `pool` 登记 I 编号和可证伪预测。保留资源不变，优先作者备选。
+   受管课题在此将候选池交给 `experiment-pipeline` 的 G1。展示证据、最强反例、最小验证和成本。按有效决定优先查新 `selected_idea`，备选以 `park` 保存。报告的 `selected` 是评审保留集合。授权内的自动选择与作者选择使用同一交接标准。
+4. **逐主张查新。** 按 [查新](references/novelty-check.md) 核查每个拟保留方向，记录 `decide`。补查限一次。淘汰或暂存后继续处理备选。没有保留方向时可用新证据或新视角重新探索一次，不重复已退出方向。
+5. **评审和返修。** 按 [独立审查](references/review-rounds.md) 做价值否决、区分能力和重新选择，默认三轮。科学缺陷可修时用 `revise` 和 `compare`，共享三次实质返修预算。新证据能推翻旧结论，最后一版仍须补审。每步读取返回的 `next`，有依据能推进就继续，直至可交付或有明确阻塞。
+6. **交付。** 每个推荐方向写出 [最小辨别实验](references/cheap-probes.md)。按 [报告模板](references/report-template.md) 输出面向作者的 Markdown，运行 `python scripts/check_idea_report.py 报告.md --run-dir 工作目录 --json`。校验记录一致性，学术判断由作者和审查者负责。把结论、缺口、下一步写回课题的 `PIPELINE.md`。
+7. **移交。** 只有完整校验通过且 `claim_eligible: true` 的推荐，才可按作者选定的方向交给英文或学位论文链填写待证 Claims 表，再由 `experiment-plan` 起草实验卡。快评分数不能替代查新、评审或实验批准。单独要求探索时只给探针设计，执行另需授权。
 
 ## 结论的三种取值
 

@@ -52,6 +52,19 @@ class Base(unittest.TestCase):
 
 
 class RunTests(Base):
+    def test_preexisting_metric_is_not_a_new_result(self):
+        result = self.run_exp(sys.executable, "-c", "print('ready')", extra=("--metric-file", self._metric()))
+        _, manifest = self.manifest(result)
+        self.assertNotIn("metrics", [a["kind"] for a in manifest["artifacts"]])
+        self.assertTrue(any("stale" in reason for reason in manifest["missing_declarations"]))
+
+    def test_conflicting_approval_fails_before_launch(self):
+        for change in (dict(status="draft"), dict(card_status="failed"),
+                       dict(approved=False, status="approved")):
+            result = self.run_exp(sys.executable, "-c", "exit()", card_over=change)
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse((self.d / "runs").exists())
+
     def test_successful_run_with_metrics_is_valid_and_hashes_match(self):
         metrics = self.d / "metrics.json"
         r = self.run_exp(sys.executable, "-c", f"open(r'{metrics}','w').write('{{\"acc\": 0.9}}'); print('ok')",

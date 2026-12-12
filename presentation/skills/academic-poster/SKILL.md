@@ -29,14 +29,23 @@ metadata:
 
 ## Core procedure
 
-1. **澄清。** 场合与读者、会议的海报要求（尺寸、横竖版、二维码、截止日期）、可用材料（论文、图、数据）。会议要求由作者提供，不凭记忆套用。
+1. **澄清。** 场合与读者、会议的海报要求（尺寸、横竖版、二维码、截止日期）、可用材料（论文、图、数据，可选 `paper-deep-reader` 精读目录）。会议要求由作者提供，不凭记忆套用。
 2. **定主张与版块。** 写一句话主张；规划 5 到 6 个版块，每块只回答一个问题；局限写一句。规则见 `references/poster-design.md`。
 3. **写海报文案。** 写 `poster-copy.md`（格式见 `assets/example/poster-copy.md`：`## 版块`、`- 要点`、`Figure: 路径 | 图注`、`Takeaway: 主张`）。内容只取自论文或作者的结果。
+
+   提供精读目录时，先按下方规则复用素材，并在图注中保留原图号和 PDF 页码。
+
 4. **文字预算。** `python scripts/poster_budget.py --copy poster-copy.md`；逐条处理提示，常见是文字过多、缺图、缺主张。阈值是经验值，可用参数调整。
 5. **生成版面。** 把文案转成 `poster.json`（样例 `assets/example/poster.json`），运行 `python scripts/build_poster_pptx.py --spec poster.json --out poster.pptx`（`--size A0-landscape`、`A1-portrait`、`36x48in` 等）。缺图会生成带标签的 `PLACEHOLDER` 框而不是配图；文字放不下会报 `FIT WARNING` 并退出码 1，此时缩短文字，不再缩字号。
 6. **溯源检查（必做）。** `python scripts/check_trace.py --slides poster.pptx --source <论文.tex/.md/.pdf>`；找不到出处的数字逐个处理，脚本不替作者改。
 7. **看真实渲染。** 在 PowerPoint 里打开检查；Windows 上可用 `defense-pptx` 的 `export_pptx_png.ps1` 导出 PNG 看整体。没有渲染就如实说明未做视觉检查。
 8. **交付前。** 按 `references/poster-design.md` 第 6 节做印刷前检查；作者确认终稿。
+
+### 复用精读素材
+
+- 读取精读目录中的 `assets/visual_manifest.json` 和 `source_map.json`。同时提供原 PDF 时，先核对 PDF 的 SHA-256 与清单的 `source_sha256`。摘要缺失或不符时，用当前 PDF 重新取图和核对证据。
+- 按清单的 `id`、`page` 和 `caption` 找图。只使用视觉核验为 `complete` 或 `externally-verified`、`crop_review_required` 为 `false` 的 `selected_asset`。路径相对清单所在目录解析，解析后必须是该目录内实际存在的文件。单图缺失或未核验时，只从原文补取该图。原文不可用时用占位框。
+- 用 `source_map.json` 的证据定位回查数字、结论和适用范围。溯源检查继续使用原论文或作者提供的可核验结果；缺少可核验证据的数字和结论留待补证。
 
 ## Output
 

@@ -55,3 +55,9 @@ Nothing omitted.
 ## ResearchBox workflow updates
 
 The optional probe workflow was informed by the local Research Harness research-idea-loop. It uses original text and the existing ResearchBox planning and evidence conventions.
+
+## Evidence-backed proposal revisions
+
+Design reference: local auto-idea at 8e4b8d2 (research positioning, claim comparisons, bounded revision and topic selection, research preferences). No repository-level license was found. The workflow text, local Python checks and synthetic fixtures were independently written for ResearchBox. No upstream code, prompt, API client, model configuration or GEPA dependency was imported. The original structural checker remains usable on standalone v3 reports.
+
+The former quick evaluator's Strong Accept action now prioritizes investigation. It cannot approve a handoff. The repository's contracts tests exercise a synthetic, offline handoff using the actual search pool, paper-card preparation, report and experiment-card checks. Live retrieval quality remains outside those tests.

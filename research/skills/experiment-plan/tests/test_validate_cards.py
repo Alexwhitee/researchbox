@@ -34,6 +34,40 @@ def has(messages, fragment):
 
 
 class ValidateRules(unittest.TestCase):
+    def test_invalid_plan_never_advertises_jobs(self):
+        for change in ({"approval": {}}, {"dependencies": ["E0999"]}, {"dependencies": [5]},
+                       {"approved": False}, {"card_status": "draft"}):
+            data = base()
+            card(data, "E0002").update(change)
+            e, _, summary = vc.validate(data)
+            self.assertTrue(e, change)
+            self.assertEqual(summary["runnable_now"], [])
+        for field in ("wall_hours", "api_cost", "gpu_hours"):
+            for value in (-1, float("nan"), float("inf"), True):
+                data = base()
+                card(data, "E0002")["budget"][field] = value
+                self.assertTrue(errs(data), (field, value))
+                data = base()
+                data["budget"][field] = value
+                self.assertTrue(errs(data), (field, value))
+
+    def test_anti_claim_required_for_strict_handoff(self):
+        data = base()
+        for value in (None, " ", "TBD", "<explanation>", data["claims"][0]["statement"]):
+            data["claims"][0]["anti_claim"] = value
+            errors, warnings, _ = vc.validate(data)
+            self.assertEqual(errors, [])
+            self.assertTrue(has(warnings, "anti_claim"))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "cards.json"
+            del data["claims"][0]["anti_claim"]
+            path.write_text(json.dumps(data), encoding="utf-8")
+            result = subprocess.run([sys.executable, str(SCRIPT), str(path), "--strict", "--json"],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertFalse(json.loads(result.stdout)["ok"])
+            self.assertEqual(json.loads(result.stdout)["summary"]["runnable_now"], [])
+
     def test_example_is_clean(self):
         e, w, s = vc.validate(base())
         self.assertEqual(e, [])

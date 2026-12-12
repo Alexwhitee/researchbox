@@ -38,7 +38,7 @@ RANK = {"supported": 3, "partial": 2, "unsupported": 0, "cannot-check": 0}
 NEUTRAL = {"not-a-claim", ""}
 
 
-class DataError(Exception):
+class DataError(ValueError):
     pass
 
 
@@ -186,26 +186,34 @@ def status_of(row: dict | None) -> tuple[str, str]:
     return "blocked", "verdict is empty"
 
 
-def cmd_gate(args) -> int:
-    contract = parse_contract(args.contract)
+def gate_rows(contract_path, ledger_path):
+    contract = parse_contract(contract_path)
     errors, _ = validate_claims(contract)
     if errors:
-        raise DataError(f"{args.contract}: {'; '.join(errors)}")
-    ledger = index_ledger(args.ledger, ["verdict", "integrity_status", "revision"], CLAIM_ID)
-    contract_ids = [r["id"] for r in contract]
-    worst = 0
-    print(f"{'claim':<6}{'status':<12}note")
-    for cid in contract_ids:
+        raise DataError(f"{contract_path}: {'; '.join(errors)}")
+    ledger = index_ledger(ledger_path, ["verdict", "integrity_status", "revision"], CLAIM_ID)
+    rows = []
+    for claim in contract:
+        cid = claim["id"]
         row = ledger.get(cid)
-        status, why = status_of(row)
-        note = why
-        if status == "restricted":
-            note = f"allowed wording: {row['revision'].strip()}"
-        print(f"{cid:<6}{status:<12}{note}")
-        if status in ("blocked", "untested"):
-            worst = 1
-    orphan = sorted(set(ledger) - set(contract_ids))
-    for cid in orphan:
+        status, note = status_of(row)
+        rows.append(dict(claim_id=cid, primary=claim["primary"].lower() == "true", status=status,
+                         reason=note, revision=((row or {}).get("revision") or "").strip(),
+                         integrity_status=(row or {}).get("integrity_status", "")))
+    return {"claims": rows, "orphans": sorted(set(ledger) - {r["claim_id"] for r in rows})}
+
+
+def cmd_gate(args) -> int:
+    report = gate_rows(args.contract, args.ledger)
+    worst = int(any(r["status"] in ("blocked", "untested") for r in report["claims"]))
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False))
+        return worst
+    print(f"{'claim':<6}{'status':<12}note")
+    for row in report["claims"]:
+        note = "allowed wording: " + row["revision"] if row["status"] == "restricted" else row["reason"]
+        print(f"{row['claim_id']:<6}{row['status']:<12}{note}")
+    for cid in report["orphans"]:
         print(f"  warning: ledger row {cid} is not a claim in the contract")
     print("gate: " + ("some claims may not enter the results text" if worst else "every contract claim may be written, within its status"))
     return worst
@@ -306,6 +314,7 @@ def main(argv=None) -> int:
     g = sub.add_parser("gate")
     g.add_argument("contract")
     g.add_argument("ledger")
+    g.add_argument("--json", action="store_true")
     k = sub.add_parser("check-links")
     k.add_argument("ms_ledger")
     k.add_argument("links")

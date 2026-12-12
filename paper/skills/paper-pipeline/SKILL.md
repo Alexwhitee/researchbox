@@ -40,6 +40,11 @@ decides when a gate is passed.
 
 ## Core procedure
 
+For continuous research, create the Claims table after a verified G1 handoff without drafting results.
+Only enter drafting after `experiment-pipeline` grants writing at G4. Follow the returned claim scope,
+check citations, statistics and manuscript links, and return a local editable draft. Do not request
+another confirmation or submit it.
+
 1. **Locate the stage.** Ask for nothing the workspace can answer. Look for:
    a draft (`.tex` or `.md`), a `.bib`, reviewer comments, a venue name, results
    files. If the stage is still ambiguous after looking, ask one question:
@@ -47,8 +52,8 @@ decides when a gate is passed.
 2. **Pick the skill** from the stage table. Name exactly one primary skill and
    at most one follow-up.
 3. **Check the entry gate** of that stage (table below). If it fails, name the
-   missing input and the skill that produces it. Do not proceed on a failed gate
-   unless the author explicitly overrides it; record the override.
+   missing input and the skill that produces it. Record any change to the requested scope.
+   No override can authorize unverified results.
 4. **Hand off.** State what the chosen skill needs from the user, then run it.
 5. **Keep a trail.** Append one line per decision to `PIPELINE.md` in the paper
    workspace: stage, skill chosen, gate result, override if any. Start it from
@@ -108,10 +113,10 @@ input the author must supply. Keep it under ten lines.
 
 - Never skip the reference check before submission: unverified citations are
   the most common avoidable failure.
-- Never claim a stage is complete; the author confirms it.
+- Report verified work and open issues. Respect explicit delegation of research decisions.
 - Never treat an earlier checkpoint report as a substitute for a new one on changed text.
 - Never advance a stage on the strength of a simulated decision; it is diagnostic only.
-- This router keeps a log, not a state machine: no stage advances automatically.
+- Standalone routing keeps a log. Continuous progression belongs to the host and `experiment-pipeline`.
 - Venue rules change each cycle; `venue-compliance` states which official source
   to re-check, and this router passes that on.
 - Results prose never says more than the claim ledger allows. A claim with verdict `no`, no ledger row, or a

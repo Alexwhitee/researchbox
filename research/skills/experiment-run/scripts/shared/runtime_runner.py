@@ -442,6 +442,7 @@ def run_persistent_command(
     attempt: int = 1,
     monitor_gpu: bool = False,
     child_env: Optional[Dict[str, str]] = None,
+    managed_snapshot: bool = False,
 ) -> Dict[str, Any]:
     """Run a command with durable state, append-only events, and streamed logs."""
 
@@ -453,6 +454,10 @@ def run_persistent_command(
         raise ValueError("attempt must be at least one")
     repo = Path(repo).resolve()
     runtime_root = Path(runtime_root).resolve()
+    if not managed_snapshot and any((base / ".researchbox").exists()
+                                    for path in (Path.cwd(), repo, runtime_root)
+                                    for base in (path, *path.parents)):
+        raise ValueError("Managed project: use experiment-pipeline workflow.py status / dispatch")
     run_id = run_id or new_run_id()
     run_dir = runtime_root / run_id
     run_dir.mkdir(parents=True, exist_ok=False)

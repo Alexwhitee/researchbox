@@ -50,6 +50,8 @@ Pre-claim gate (`references/verifying-results-before-claiming.md`): before anyon
 
 ## Core procedure
 
+In a managed project, reconcile the approved seeds, all successful and failed runs, data splits, code snapshots and output hashes before interpreting results. Recompute from raw files. Send the observed coverage, uncertainty, confounders and counterexamples to `result-to-claim`. A pilot cannot support a formal claim.
+
 1. **Collect paths, not summaries.** List the evaluation scripts, result files (`*.json`, `*.csv` under
    results, outputs, logs), the experiment tracker or log, config files that define metrics, the run
    manifests (command, commit, seed, environment) and the places where the author states claims (draft,

@@ -38,6 +38,8 @@ means. Execution facts go to `result-audit`; claim judgement goes to `result-to-
 
 ## Core procedure
 
+In a managed project, use `experiment-pipeline` to check implementation scope before editing and to dispatch each frozen batch. The workflow uses this skill's runtime. Standalone commands below are for other projects. Never ask again for an unchanged valid grant. Record missing authority in the automatic handoff.
+
 For an isolated, reproducible environment or a pre-run seed and data check, use
 [reproducible setup mode](references/setting-up-reproducible-analysis/workflow.md).
 When moving on to an actual run, follow the approved experiment-card procedure below.

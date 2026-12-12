@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Structural check for a research-idea report (contract research-idea-report-v3).
 
-  python check_idea_report.py REPORT.md [--json]
+  python check_idea_report.py REPORT.md [--run-dir DIR] [--json]
 
 Checks structure only: frontmatter, required sections per outcome, candidate fields,
 falsifiability wording, citation/reference consistency, leaked working-directory paths.
@@ -16,6 +16,8 @@ import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 OUTCOMES = ("recommended", "no_qualified", "insufficient")
 STATUS_KEYS = ("exploration", "novelty", "review")
@@ -37,7 +39,9 @@ CANDIDATE_FIELDS = [
     "脉络依据", "查新结论",
 ]
 FALSIFIABLE_TERMS = ("可证伪", "反证", "推翻")
-FORBIDDEN = [r"\.bensz-api", r"\.parallel-vibe", r"agent-reviews", r"manifest\.json", r"latest-run"]
+FORBIDDEN = [r"\.bensz-api", r"\.parallel-vibe", r"agent-reviews", r"manifest\.json", r"latest-run",
+             r"(?:idea-state|research-position|citation-graph|source_bundle|novelty-decision)\.json",
+             r"research-map\.md", r"(?:novelty|reviews|revisions)/I\d+/"]
 PLACEHOLDER = re.compile(r"\{[^{}\n]{1,80}\}")
 
 
@@ -52,10 +56,14 @@ def split_frontmatter(text: str):
             k, _, v = line.strip().partition(":")
             meta.setdefault(cur, {})
             if isinstance(meta[cur], dict):
+                if k.strip() in meta[cur]:
+                    raise ValueError(f"duplicate {cur} key: {k.strip()}")
                 meta[cur][k.strip()] = v.strip()
             continue
         k, _, v = line.partition(":")
         k, v = k.strip(), v.strip()
+        if k in meta and k:
+            raise ValueError(f"duplicate frontmatter key: {k}")
         meta[k] = v if v else {}
         cur = k
     return meta, text[m.end():]
@@ -79,10 +87,13 @@ def candidate_blocks(section: str) -> list[tuple[str, str]]:
     return blocks
 
 
-def check(text: str) -> tuple[list[str], list[str]]:
+def check(text: str, run_dir: Path | None = None) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
-    meta, body = split_frontmatter(text)
+    try:
+        meta, body = split_frontmatter(text)
+    except ValueError as exc:
+        return [str(exc)], warnings
     if meta is None:
         return ["missing YAML frontmatter"], warnings
     if meta.get("report_contract") != "research-idea-report-v3":
@@ -92,17 +103,18 @@ def check(text: str) -> tuple[list[str], list[str]]:
         errors.append(f"outcome must be one of {OUTCOMES}, got {outcome!r}")
         outcome = None
     for k in STATUS_KEYS:
-        if meta.get(k) not in STATUS_VALUES[k]:
+        if not isinstance(meta.get(k), str) or meta[k] not in STATUS_VALUES[k]:
             errors.append(f"{k} must be one of {sorted(STATUS_VALUES[k])}, got {meta.get(k)!r}")
     for k in BOOL_KEYS:
         if meta.get(k) not in ("true", "false"):
             errors.append(f"{k} must be true or false")
-    if outcome == "recommended" and meta.get("claim_eligible") == "true" and meta.get("novelty") != "complete":
-        errors.append("recommended with claim_eligible: true requires novelty: complete")
-    if outcome == "insufficient" and meta.get("claim_eligible") == "true":
-        errors.append("insufficient cannot be claim_eligible")
-    if meta.get("review") == "self-review" and meta.get("claim_eligible") == "true":
-        errors.append("a self-review cannot carry claim_eligible: true; state the limitation instead")
+    eligible = meta.get("claim_eligible") == "true"
+    if eligible:
+        if outcome != "recommended":
+            errors.append("only recommended can be claim_eligible")
+        for key, expected in [(k, "complete") for k in STATUS_KEYS] + [(k, "true") for k in BOOL_KEYS[:-1]]:
+            if meta.get(key) != expected:
+                errors.append(f"claim_eligible requires {key}: {expected}, got {meta.get(key)!r}")
 
     secs = sections(body)
     required = COMMON_SECTIONS + (OUTCOME_SECTIONS[outcome] if outcome else [])
@@ -123,6 +135,8 @@ def check(text: str) -> tuple[list[str], list[str]]:
         if not cands:
             errors.append("recommended needs at least one candidate under ## 候选评估 (### C1 ...)")
         for title, blk in cands:
+            if eligible and re.search(r"\*\*查新结论\*\*[：:]\s*(未定|已充分研究)", blk):
+                errors.append(f"candidate '{title}': unresolved or covered novelty cannot be claim_eligible")
             for f in CANDIDATE_FIELDS:
                 m = re.search(rf"\*\*{re.escape(f)}\*\*[：:]\s*(.+)", blk)
                 if not m or len(m.group(1).strip()) < 6:
@@ -133,9 +147,16 @@ def check(text: str) -> tuple[list[str], list[str]]:
         errors.append("no_qualified must not keep candidate headings; use a table of rejected candidates")
 
     refs_text = secs.get("References", "")
-    ref_ids = set(re.findall(r'<a id="ref-(\d+)"></a>\s*\[\d+\]', refs_text))
-    main_text = body.replace(refs_text, "")
-    cited = set(re.findall(r"\[\d+\]\(#ref-(\d+)\)", main_text))
+    refs = re.findall(r'<a id="ref-(\d+)"></a>\s*\[(\d+)\]', refs_text)
+    main_text = re.split(r"^##[ \t]+References[ \t]*\r?$", body, maxsplit=1, flags=re.M)[0]
+    links = re.findall(r"\[(\d+)\]\(#ref-(\d+)\)", main_text)
+    ref_ids = {anchor for anchor, _ in refs}
+    cited = {anchor for _, anchor in links}
+    if len(ref_ids) != len(refs):
+        errors.append("duplicate reference anchor")
+    for label, anchor in links + refs:
+        if label != anchor:
+            errors.append(f"reference number mismatch: {label} vs {anchor}")
     for c in sorted(cited - ref_ids, key=int):
         errors.append(f"citation [{c}](#ref-{c}) has no entry in ## References")
     for r in sorted(ref_ids - cited, key=int):
@@ -143,9 +164,20 @@ def check(text: str) -> tuple[list[str], list[str]]:
     if ref_ids and sorted(map(int, ref_ids)) != list(range(1, len(ref_ids) + 1)):
         errors.append("reference numbers must be consecutive from 1")
     rmap = meta.get("reference_map")
-    if isinstance(rmap, dict) and rmap and ref_ids:
-        if set(rmap.values()) != ref_ids:
-            warnings.append("reference_map values do not match the numbered references")
+    if meta.get("citation_style") == "custom" and (run_dir or eligible):
+        anchors = re.findall(r'<a id="([^"]+)"></a>', refs_text)
+        targets = set(re.findall(r"\]\(#([^)]+)\)", main_text))
+        if (not meta.get("citation_style_source") or not isinstance(rmap, dict)
+                or not anchors or len(set(anchors)) != len(anchors)
+                or sorted(rmap.values()) != sorted(anchors) or not set(anchors) <= targets):
+            errors.append("custom citations require a style source, mapped anchors and matching links")
+    elif meta.get("citation_style") != "custom" and (rmap or ref_ids or eligible):
+        if (not isinstance(rmap, dict) or len(rmap) != len(ref_ids) or set(rmap.values()) != ref_ids
+                or any(not re.fullmatch(r"R[1-9]\d*", key) for key in rmap)):
+            issues = errors if eligible or rmap else warnings
+            issues.append("reference_map must map R ids to references one-to-one")
+        if eligible and (not cited or ref_ids != cited):
+            errors.append("claim_eligible needs cited references for all evidence")
     if "待核验" in refs_text:
         warnings.append("some references are marked 待核验 (unverified); shrink the claims that depend on them")
 
@@ -157,12 +189,19 @@ def check(text: str) -> tuple[list[str], list[str]]:
         warnings.append(f"possible unfilled placeholder(s): {left[:3]}")
     if "TODO" in text:
         errors.append("contains TODO")
+    if run_dir is not None and not errors:
+        from idea_run import check_report
+        try:
+            errors.extend(check_report(run_dir, meta, cands))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+            errors.append(f"invalid work record: {exc}")
     return errors, warnings
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Structural check for a research-idea report.")
     ap.add_argument("report")
+    ap.add_argument("--run-dir", type=Path, help="verify the report against the current local investigation")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     try:
@@ -170,7 +209,7 @@ def main() -> int:
     except (OSError, UnicodeDecodeError) as e:
         print(f"error: cannot read {a.report}: {e}", file=sys.stderr)
         return 2
-    errors, warnings = check(text)
+    errors, warnings = check(text, a.run_dir)
     if a.json:
         print(json.dumps({"errors": errors, "warnings": warnings, "ok": not errors}, ensure_ascii=False, indent=2))
     else:

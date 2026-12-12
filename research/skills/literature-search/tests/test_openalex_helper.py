@@ -656,3 +656,38 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def test_citation_envelope_distinguishes_failed_from_empty(monkeypatch):
+    import scripts.openalex_helper as oa
+
+    class Network:
+        def __getitem__(self, key):
+            return {"id": key, "referenced_works": ["W2"], "cited_by_count": 0}
+
+        def filter(self, **kwargs):
+            if "openalex_id" in kwargs:
+                raise ValueError("private details")
+            return self
+
+        def get(self, **kwargs):
+            return []
+
+    monkeypatch.setattr(oa, "Works", Network)
+    out, _ = _run_main_cli_offline(["--json-envelope", "citation-network", "W1"], {})
+    meta = json.loads(out)["meta"]
+    assert meta["checked_at"] and meta["seed"] == "W1"
+    assert meta["coverage"]["references"]["status"] == "failed"
+    assert meta["coverage"]["cited_by"]["status"] == "empty"
+    assert "private details" not in out
+
+
+def test_citation_envelope_records_limits():
+    def limited(*args, coverage, **kwargs):
+        coverage["cited_by_total"] = 8
+        return {"references": [], "cited_by": [UnifiedPaperEntity(title="Near", openalex_id="W2")]}
+
+    out, _ = _run_main_cli_offline(["--json-envelope", "citation-network", "W1", "--cited-by-limit", "1"],
+                                  {"get_citation_network": limited})
+    report = json.loads(out)["meta"]["coverage"]["cited_by"]
+    assert (report["returned"], report["total"], report["status"]) == (1, 8, "truncated")

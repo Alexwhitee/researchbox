@@ -55,8 +55,10 @@ information they would add, and the cost; "more completeness" alone is not a val
 
 `draft -> approved -> running -> completed | failed -> audited`. A card may be marked approved
 only when it names an approver and a date and has a real stop condition, acceptance condition,
-rejection condition, expected supporting result and falsifying result (not TBD or a blank). The
-approver is the author. Execution skills run only approved cards.
+rejection condition, expected supporting result and falsifying result (not TBD or a blank).
+Standalone approvals name the author. Managed plans keep draft cards. The execution snapshot records
+the decision id, real source (human or delegated), time, protocol digest, budget and batch identity.
+Use a new id for a supplement. A plan-level runnable summary alone cannot authorize execution.
 
 ## 5. Evidence label
 

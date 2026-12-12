@@ -10,6 +10,8 @@ import math
 from pathlib import Path
 import re
 from statistics import median
+import subprocess
+import sys
 
 
 REPORT_FORMAT = "researchbox-comparison-v1"
@@ -109,6 +111,14 @@ def compare(spec_path, root):
         manifest_path = source(project_file(root, arm["manifest"]))
         raw_path = source(project_file(root, arm["results"]))
         run = read_object(manifest_path)
+        if run.get("schema_version") == "1.1":
+            checker = Path(__file__).resolve().parents[2] / "experiment-run/scripts/run_manifest.py"
+            if not checker.is_file():
+                finding("WARN", name, "install experiment-run to verify snapshot and data identity")
+            else:
+                result = subprocess.run([sys.executable, "-I", str(checker), "validate", str(manifest_path),
+                                         "--base", str(root), "--check-files"], capture_output=True, text=True)
+                require(result.returncode == 0, "snapshot, execution card, data or registered outputs changed")
         require(run["experiment_id"] == contract["experiment_id"], "run belongs to a different experiment card")
         require(type(run["exit_code"]) is int and run["exit_code"] == 0 and run["timed_out"] is False,
                 "run failed, timed out, or lacks a successful exit")
@@ -136,8 +146,13 @@ def compare(spec_path, root):
                 card = read_object(card_path)
                 require(card["experiment_id"] == contract["experiment_id"], "execution card identity differs")
                 require(card.get("paper_evidence_eligible") is True, "execution card is not eligible for paper evidence")
-                require(card.get("approved") is True or card.get("card_status") == "approved"
-                        or card.get("status") == "approved", "execution card lacks approval")
+                flags = [card[k] == "approved" for k in ("status", "card_status") if k in card]
+                if "approved" in card:
+                    flags.append(card["approved"] is True)
+                require(flags and all(flags), "execution card lacks consistent approval")
+                require(card.get("evidence_label") != "PRELIMINARY_NON_PAPER"
+                        and card.get("mode") not in ("debug", "cheap_evaluation", "diagnostic"),
+                        "preliminary card cannot support a formal comparison")
         controls = arm["controls"]
         require(isinstance(controls, dict), "controls must be an object")
         for field in CONTROLS[mode]:

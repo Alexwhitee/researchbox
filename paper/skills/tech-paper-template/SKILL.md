@@ -45,7 +45,7 @@ that file.
 
 - Early brainstorming of a paper project.
 - Weekly progress meeting with an advisor or collaborator.
-- Pre-drafting planning after `research-idea` returns Strong Accept.
+- Pre-drafting planning after an author selects a reviewed research direction.
 - The paper's logic chain feels incoherent and needs an audit.
 - The user asks for 'paper skeleton', 'paper logic chain', 'thinking
   template', or 'paper-structure planning'.
@@ -133,6 +133,15 @@ below.
 
 Emit the filled template plus the consistency report in the
 Output format below.
+
+For an experiment handoff from `research-idea`, verify that the full report passed
+its run-directory check with outcome `recommended` and `claim_eligible: true`.
+A quick rating alone cannot establish this. Keep the author-selected or delegated G1 I-number in
+the planning notes. Add a Claims table to PAPER_CONTRACT.md with columns
+`id | statement | primary | minimum_convincing_evidence | anti_claim | where`.
+Assign stable C-numbers independently. Preserve the strongest rival explanation
+and the independent validation needed to distinguish it from the hypothesis.
+Keep pilot observations separate from tested paper claims.
 
 ## Boundaries and integrity gate
 

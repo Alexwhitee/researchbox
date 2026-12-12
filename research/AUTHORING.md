@@ -60,7 +60,12 @@ works on its own; if the two differ, the stricter rule wins.
    self-review, never silently skip it.
 5. Exploration is labelled as exploration. A candidate result is not a trusted result until it
    is re-run and audited; reproduction and exploration are never mixed in one report.
-6. Skills audit and recommend; the author decides what to claim, run and submit.
+6. The author may delegate bounded research decisions to the host. Managed projects reuse an explicit
+   mandate covering inputs, allowed commands, target, ceilings and stop conditions, or an exact G4
+   supplement grant. Validate each frozen batch before execution. Never infer paid, remote, destructive
+   or publishing authority from automatic mode. Stop with a handoff if authority is missing.
+7. A self-review cannot satisfy independent idea review. Keep preliminary evidence separate from
+   formal results. Managed decisions never override evidence requirements or authorize submission.
 
 ## Done means
 

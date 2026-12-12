@@ -33,6 +33,8 @@ This skill owns the whole reproduction flow: intake, setup, a bounded run of inf
 
 ## Core procedure
 
+For a managed project, use only read-only repository analysis before G2. Check implementation scope and dispatch experiments through `experiment-pipeline`. The standalone orchestration commands cannot override a managed project.
+
 Fast path for a routine bounded run (scripts live in `scripts/`, run from this skill directory):
 
 1. Read the target README and only the test, config and source needed to understand the documented command.

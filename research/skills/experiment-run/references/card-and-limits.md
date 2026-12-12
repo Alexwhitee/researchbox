@@ -33,6 +33,10 @@ not finished, priority not yet eligible, evidence question or claim unspecified,
 
 ## 3. Authority
 
+For managed work, check the frozen batch in `experiment-pipeline`. A matching earlier grant
+can cover these exact commands and costs. Never treat an execution card copied out of its
+project as a new grant.
+
 The runner makes bounded engineering choices inside the card: file layout, argument names, batch size to fit memory,
 fixing a clear implementation fault. It does not change scientific scope, fairness protocol, comparison, priority,
 budget, stop condition or the claim. Uncertain causes of a failure, and any failure that is scientifically meaningful,

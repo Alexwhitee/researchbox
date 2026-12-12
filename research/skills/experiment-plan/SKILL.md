@@ -57,6 +57,10 @@ It accepts the target venue and existing project evidence and can run before pla
    If the author keeps a paper contract with a Claims table (columns `id`, `statement`, `primary`,
    `minimum_convincing_evidence`, `anti_claim`, `where`), start from its rows and keep the ids `C1`, `C2`:
    `result-to-claim` and the manuscript checks key on them, so never renumber.
+   For an idea handoff, use the author-selected direction's contract. Copy the
+   strongest rival explanation into `anti_claim` and preserve the scope, decision
+   threshold and independent test in `minimum_convincing_evidence`. Keep I-numbers
+   in planning notes only. A quick rating or pilot result cannot authorize execution.
 2. **Build the storyline.** Choose a compact set of experiment blocks (main result, novelty
    isolation, simplicity check, frontier-necessity check, failure analysis), and place each in
    main paper, appendix, or cut. One strong baseline family beats many weak ones.
@@ -71,8 +75,13 @@ It accepts the target venue and existing project evidence and can run before pla
 5. **Validate.** Run `python scripts/validate_cards.py <cards file>`; fix every error. It rejects
    an approved card with no stop condition, a cheap result labelled as paper evidence, an ablation
    with no unlock condition, dependency cycles, and a budget overrun.
-6. **Hand off for approval.** Present the plan briefly (below). The author approves cards; only
-   approved cards go to `experiment-run` or `experiment-queue`.
+   On a new idea handoff, run with `--strict` as well. Start the formal P0 card
+   in `draft` with empty approval. Include the strongest baseline and minimal
+   change, controls, failure samples and the inconclusive decision in the plan.
+   Keep a separate pilot under `PRELIMINARY_NON_PAPER`.
+6. **Hand off for approval.** For a managed project, send the design to `experiment-pipeline`
+   before implementation. G2 covers resources and trial scope. G3 or an exact G4 grant covers a formal batch.
+   For standalone use, translate an approved card with `python scripts/validate_cards.py PLAN --execution-card E0002`.
 
 ## Modes
 
@@ -112,6 +121,5 @@ Files: experiment-plan/EXPERIMENT_PLAN.md, experiment_cards.json, EXPERIMENT_TRA
 - Do not fabricate results or expected numbers presented as findings; "expected" fields are
   predictions made in advance, labelled as such.
 - Cheap or debug runs are preliminary and never become formal claim evidence.
-- Nothing is run by this skill. Approval of a card is the author's decision, recorded with a name
-  and date.
+- This skill plans only. Keep decision provenance, date and scope. Delegated decisions never use a human signature.
 - The cards file is JSON (stdlib). YAML works if PyYAML is installed (`requirements.txt`).

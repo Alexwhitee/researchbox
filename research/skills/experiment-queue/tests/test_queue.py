@@ -287,6 +287,18 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(self.jobs(state)["t1"]["status"], "stuck")
         self.assertEqual(host.launch_log, [])
 
+    def test_strict_pause_resumes_without_consuming_attempts(self):
+        m, host, state = self.strict_fixture()
+        marker = Path(self.log_dir) / "PAUSE"
+        m["pause_file"] = str(marker)
+        marker.touch()
+        qm.step(m, state, self.state_file, self.log_dir)
+        self.assertEqual(host.launch_log, [])
+        self.assertEqual(self.jobs(state)["t1"]["attempts"], 0)
+        marker.unlink()
+        qm.step(m, state, self.state_file, self.log_dir)
+        self.assertEqual(host.launch_log, [("t1", 0)])
+
     def test_strict_queue_deadline_releases_no_new_job(self):
         m, host, state = self.strict_fixture()
         m["deadline_epoch"] = int(time.time()) - 1
@@ -362,6 +374,12 @@ class ValidationTests(unittest.TestCase):
 
 
 class BuildManifestTests(unittest.TestCase):
+    def test_grid_keeps_strict_policy(self):
+        policy = dict(strict=True, deadline_epoch=2000000000, stop_file="STOP", pause_file="PAUSE")
+        manifest = bm.build(dict(self.SPEC, **policy))
+        self.assertEqual(policy, {key: manifest[key] for key in policy})
+        self.assertEqual([], qm.validate_manifest(manifest)[0])
+
     SPEC = {
         "project": "grid", "cwd": "/w", "conda": "e", "gpus": [0, 1], "max_parallel": 2,
         "phases": [

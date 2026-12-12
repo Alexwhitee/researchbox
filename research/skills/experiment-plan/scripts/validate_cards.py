@@ -28,7 +28,9 @@ two primary claims, a claim with no card, P0 cards that are not formal evidence.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -83,11 +85,22 @@ def placeholder(value) -> bool:
     return isinstance(value, str) and bool(PLACEHOLDER.match(value))
 
 
+def check_budget(budget, tag, errors):
+    if not isinstance(budget, dict):
+        errors.append(f"{tag}: budget must be an object")
+        return
+    for name in ("gpu_hours", "wall_hours", "api_cost"):
+        if name in budget:
+            value = budget[name]
+            if type(value) not in (int, float) or not 0 <= value < math.inf:
+                errors.append(f"{tag}: {name} must be a finite non-negative number")
+
+
 def gpu_hours(card) -> float | None:
     b = card.get("budget")
     if isinstance(b, dict):
         v = b.get("gpu_hours")
-        if isinstance(v, (int, float)) and not isinstance(v, bool):
+        if type(v) in (int, float) and 0 <= v < math.inf:
             return float(v)
     return None
 
@@ -141,6 +154,11 @@ def validate(data) -> tuple[list[str], list[str], dict]:
             continue
         if blank(c.get("minimum_convincing_evidence")):
             errors.append(f"claim {c['id']}: needs 'minimum_convincing_evidence'")
+        alternative = c.get("anti_claim")
+        if (not isinstance(alternative, str) or blank(alternative) or placeholder(alternative)
+                or re.fullmatch(r"\s*<[^>]*>\s*", alternative)
+                or alternative.strip() == str(c["statement"]).strip()):
+            warns.append(f"claim {c['id']}: anti_claim must name a distinct alternative explanation")
         if c["id"] in claim_ids:
             errors.append(f"claim {c['id']}: duplicate claim id")
         claim_ids.add(c["id"])
@@ -172,6 +190,10 @@ def validate(data) -> tuple[list[str], list[str], dict]:
                 errors.append(f"{tag}: '{k}' must be a non-empty list")
         if card.get("status") not in STATUSES:
             errors.append(f"{tag}: status must be one of {STATUSES}")
+        if (card.get("card_status", card.get("status")) != card.get("status")
+                or ("approved" in card and card["approved"] is not (card.get("status") == "approved"))):
+            errors.append(f"{tag}: conflicting approval fields")
+        check_budget(card.get("budget"), tag, errors)
         if card.get("priority") not in PRIORITIES:
             errors.append(f"{tag}: priority must be one of {PRIORITIES}")
         if card.get("mode") not in MODES:
@@ -206,10 +228,15 @@ def validate(data) -> tuple[list[str], list[str], dict]:
                     errors.append(f"{tag}: status {card.get('status')} requires a real completion_contract.{k}")
         sp = card.get("seed_protocol")
         if card.get("evidence_label") == "FORMAL_CLAIM_EVIDENCE" and isinstance(sp, dict):
-            has_seeds = bool(sp.get("seeds")) or (isinstance(sp.get("n_seeds"), int) and sp["n_seeds"] >= 1)
+            seeds = sp.get("seeds", [])
+            has_seeds = (isinstance(seeds, list) and bool(seeds) and all(type(x) is int for x in seeds)
+                         and len(set(seeds)) == len(seeds))
+            if "seeds" in sp and not has_seeds:
+                errors.append(f"{tag}: seeds must be distinct integers")
+            has_seeds = has_seeds or (type(sp.get("n_seeds")) is int and sp["n_seeds"] >= 1)
             if not has_seeds and blank(sp.get("na_reason")):
                 warns.append(f"{tag}: formal card without seeds, n_seeds or na_reason")
-        elif card.get("evidence_label") == "FORMAL_CLAIM_EVIDENCE" and not sp:
+        elif card.get("evidence_label") == "FORMAL_CLAIM_EVIDENCE":
             warns.append(f"{tag}: formal card has no seed_protocol")
         if card.get("priority") == "P0" and card.get("evidence_label") == "PRELIMINARY_NON_PAPER" \
                 and card.get("mode") not in {"debug", "cheap_evaluation"}:
@@ -220,8 +247,8 @@ def validate(data) -> tuple[list[str], list[str], dict]:
     # dependencies
     graph: dict[str, list[str]] = {}
     for cid, card in by_id.items():
-        deps = card.get("dependencies") or []
-        if not isinstance(deps, list):
+        deps = card.get("dependencies")
+        if not isinstance(deps, list) or not all(isinstance(d, str) for d in deps):
             errors.append(f"{cid}: dependencies must be a list")
             deps = []
         graph[cid] = [d for d in deps if isinstance(d, str)]
@@ -252,7 +279,9 @@ def validate(data) -> tuple[list[str], list[str], dict]:
     # budget
     total_decl = None
     b = data.get("budget")
-    if isinstance(b, dict) and isinstance(b.get("gpu_hours"), (int, float)):
+    if "budget" in data:
+        check_budget(b, "plan", errors)
+    if gpu_hours(data) is not None:
         total_decl = float(b["gpu_hours"])
     spent = sum(h for c in by_id.values() if (h := gpu_hours(c)) is not None)
     p0 = sum(h for c in by_id.values() if c.get("priority") == "P0" and (h := gpu_hours(c)) is not None)
@@ -274,9 +303,27 @@ def validate(data) -> tuple[list[str], list[str], dict]:
         "gpu_hours_total": spent,
         "gpu_hours_p0": p0,
         "gpu_hours_declared": total_decl,
-        "runnable_now": runnable,
+        "runnable_now": [] if errors else runnable,
     }
     return errors, warns, summary
+
+
+def card_revision(card):
+    protocol = {k: v for k, v in card.items() if k not in {
+        "approval", "approved", "status", "card_status", "updated_at", "display_name", "status_note"}}
+    raw = json.dumps(protocol, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def execution_card(plan, card_id):
+    """Translate a strictly validated plan, preserving its scientific and approval fields."""
+    errors, warnings, summary = validate(plan)
+    if errors or warnings or card_id not in summary.get("runnable_now", []):
+        raise ValueError(f"{card_id} not runnable: " + ", ".join(errors + warnings))
+    card = next(c for c in plan["cards"] if c["id"] == card_id)
+    return dict(card, experiment_id=card_id, card_revision=card_revision(card),
+                estimated_budget=card["budget"], approved=True,
+                paper_evidence_eligible=card["evidence_label"] == "FORMAL_CLAIM_EVIDENCE")
 
 
 def main() -> int:
@@ -284,6 +331,7 @@ def main() -> int:
     ap.add_argument("cards", help="path to cards .json (or .yaml with PyYAML)")
     ap.add_argument("--json", action="store_true", help="print a JSON report")
     ap.add_argument("--strict", action="store_true", help="warnings also fail")
+    ap.add_argument("--execution-card", metavar="E0001", help="emit a single approved JSON card (strict)")
     args = ap.parse_args()
     path = Path(args.cards)
     if not path.is_file():
@@ -295,7 +343,16 @@ def main() -> int:
         print(f"error: {path} is not valid JSON: {exc}", file=sys.stderr)
         return 2
     errors, warns, summary = validate(data)
-    failed = bool(errors) or (args.strict and bool(warns))
+    failed = bool(errors) or ((args.strict or args.execution_card) and bool(warns))
+    if failed and summary:
+        summary["runnable_now"] = []
+    if args.execution_card:
+        try:
+            print(json.dumps(execution_card(data, args.execution_card), ensure_ascii=False, allow_nan=False))
+            return 0
+        except ValueError as exc:
+            print(exc, file=sys.stderr)
+            return 1
     if args.json:
         print(json.dumps({"ok": not failed, "errors": errors, "warnings": warns, "summary": summary},
                          ensure_ascii=False, indent=2))

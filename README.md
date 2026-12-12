@@ -1,10 +1,24 @@
-# researchbox
+# ResearchBox
 
 [项目网站 · 使用手册与技能目录](https://researchbox.pages.dev/)
 
-> 科研 skills：把实验证据一步步锻造成站得住的论断。
+从一个研究问题出发，调查前作、选择方向、验证可行性、执行实验，再根据证据写初稿、补实验或交分析报告。适用于 Codex 与 Claude Code。
 
-一套面向计算机 / AI / LLM 方向研究生科研的 agent skills，供 Claude Code 与 Codex 使用：从读文献、复现、设计和跑实验，到判定实验结果能支撑什么结论，再到英文论文、中文学位论文、图表和答辩汇报。
+> 从这份失败日志出发，帮我推进一个完整课题。只用我提供的本地数据，CPU 共两小时，不付费。
+
+**默认只问两次**，初筛后选方向，冒烟和小规模对照均通过后决定是否跑全量。也可以说“四处都问”，增加实施前核对资源和结果分析后决定下一步，或只保留任意几个节点。单独提问、读论文、诊断或画图仍按要求交付。
+
+**全自动**可说“全自动完成课题，只用本地 CPU 两小时，禁止外发”。没有运行额度时只调查和设计。证据够就交本地可编辑初稿，有明确缺口且授权和预算允许才补证，否则交分析报告。学位论文提供论证和修订支持。不会自动投稿。
+
+**恢复与核验**。在同一目录说“接着做，先核对上次结果和余额”。查看 `PIPELINE.md` 的决定、运行清单和 `claim-ledger.csv` 的逐条证据。宿主退出后，跨阶段工作待续接，已提交的持久队列按原约束运行。
+
+推荐安装实验与英文论文组合，共 32 个技能。需要图表或中文学位论文时再选相应包。
+
+```bash
+python scripts/install.py --agent codex --pack router --pack research --pack paper
+```
+
+详见[离线科研演练](docs/walkthrough/CONTINUOUS_RESEARCH.md)。当前受管执行使用有界 Python 入口和 JSON 指标。单机 GPU 队列需在已有授权的 Linux 主机上配置，真实 GPU、付费服务与长期无人值守表现尚未验证。
 
 技能集合按个人科研使用维护。来源与许可证登记见 [LICENSES.md](./LICENSES.md)，上手流程见 [使用手册](./docs/USER_GUIDE.md)。
 
@@ -73,7 +87,7 @@ python scripts/install.py --agent codex
 python scripts/install.py --agent claude
 ```
 
-按实际使用的 Agent 选择一条安装命令。安装器创建目标目录，并保留已有同名技能。可重复传入 `--pack` 选择包，或用 `--skills-dir` 指定项目级目录。保留仓库副本，使用 `contracts/ledger_map.py` 和仓库级文档时从此处访问。
+按实际使用的 Agent 选择一条安装命令。安装器创建目标目录，并保留已有同名技能。可重复传入 `--pack` 选择包，或用 `--skills-dir` 指定项目级目录。实验包会携带合同检查工具，安装后可独立使用。旧版同名目录不会自动升级，请先在独立目录检查所需版本。
 
 只做英文论文时，装 `router`、`paper`、`research` 三个包，加 `presentation`（要图和汇报时）；只做学位论文，装 `router`、`thesis`、`research`、`presentation`。
 
@@ -103,6 +117,8 @@ python scripts/install.py --agent claude
 4. **收尾**：投稿前 `pre-submission-reviewer`、`integrity-audit`、`venue-compliance`；收到评审后 `rebuttal-writer`；学位论文用 `thesis-reviewer`、`latex-thesis-zh`；汇报用 `presentation-pipeline`。
 
 完整的端到端演练（合成数据、真实脚本）见 [docs/walkthrough/WALKTHROUGH.md](./docs/walkthrough/WALKTHROUGH.md)。
+
+从选题开始可先看[最小辨别实验报告示例](./research/skills/research-idea/assets/example-report-investigated.md)和[选题到实验卡的离线演练与盲评](./docs/walkthrough/IDEA_EVALUATION.md)。
 
 <a id="concepts"></a>
 
@@ -136,11 +152,11 @@ python scripts/install.py --agent claude
 
 | skill | 作用 |
 |---|---|
-| `experiment-pipeline` | 实验链入口，分本地无 GPU 与服务器 GPU 两种组合，按当前步骤路由 |
+| `experiment-pipeline` | 实验链入口，按需路由或连续推进课题，支持四处可选决策、预算与断点恢复 |
 | `literature-search` | 多源文献检索、可审计文献池与 DOI 核验；按需用 DeepXiv 补检索和章节取证 |
 | `literature-review-zh` | 中文综述、英文深度调研、查新、证据比较表与 DeepXiv 缓存导入 |
 | `paper-deep-reader` | 单篇逐图表精读、速览、页码可追溯的证据卡 |
-| `research-idea` | 从文献证据到科学问题与可证伪假设；含**快评模式**（五维框架评估一个成型想法） |
+| `research-idea` | [选题、返修、续跑与快评](./docs/USER_GUIDE.md#idea)。从引文和正文定位最近前作，逐条查新，设计最小辨别实验 |
 | `citation-checker` | LaTeX / PDF 引文、BibTeX 审计和题录逐字段核对 |
 | `experiment-plan` | 实验卡、基线、指标、种子与停止条件；可查目标会议的证据缺口 |
 | `experiment-run` | 执行已批实验卡，含可复现环境、训练模式和运行清单 |
@@ -244,10 +260,10 @@ researchbox/
   LICENSES.md               来源与许可证登记
   .editorconfig  .gitattributes  .gitignore
   router/                   顶层入口包：research-router
-  research/                 E 实验证据链：27 个 skill
-  paper/                    P 英文论文链：18 个 skill
-  thesis/                   T 中文学位论文链：9 个 skill
-  presentation/             F 图与汇报层：11 个 skill
+  research/                 E 实验证据链：17 个 skill
+  paper/                    P 英文论文链：14 个 skill
+  thesis/                   T 中文学位论文链：8 个 skill
+  presentation/             F 图与汇报层：9 个 skill
   contracts/                链间契约：保真规则、论文合同、论断账本、词表，及 ledger_map.py 与单测
   docs/                     文档：演练、上游同步策略、仅自用边界、精简记录、科研手册
     walkthrough/            用真实脚本跑通的端到端演练（合成数据）

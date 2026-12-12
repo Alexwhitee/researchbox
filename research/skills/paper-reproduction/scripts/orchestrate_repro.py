@@ -2132,6 +2132,10 @@ def main() -> int:
     except ValueError as exc:
         parser.error(str(exc))
 
+    paths = (Path.cwd(), args.repo, args.output_dir)
+    if not args.verify_output and any((base / ".researchbox").exists() for item in paths if item
+           for base in (Path(item).resolve(), *Path(item).resolve().parents)):
+        raise SystemExit("Managed project: use experiment-pipeline workflow.py status / dispatch")
     repo_path = Path(args.repo).resolve()
     output_dir = (
         Path(args.output_dir).resolve()

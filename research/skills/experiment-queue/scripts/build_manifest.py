@@ -79,7 +79,7 @@ def build(config):
         "oom_retry": config.get("oom_retry", {"delay": 120, "max_attempts": 3}),
         "phases": [],
     }
-    for optional in ("conda_hook", "gpu_free_threshold_mib"):
+    for optional in ("conda_hook", "gpu_free_threshold_mib", "strict", "deadline_epoch", "stop_file", "pause_file"):
         if optional in config:
             out[optional] = config[optional]
     for phase in config.get("phases", []):

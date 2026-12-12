@@ -1989,6 +1989,10 @@ def main() -> int:
     parser.add_argument("--variant-timeout", type=int, default=None, help="Timeout in seconds for each executed exploratory variant.")
     args = parser.parse_args()
 
+    paths = (Path.cwd(), args.repo, args.output_dir)
+    if any((base / ".researchbox").exists() for item in paths if item
+           for base in (Path(item).resolve(), *Path(item).resolve().parents)):
+        raise SystemExit("Managed project: use experiment-pipeline workflow.py status / dispatch")
     repo_path = Path(args.repo).resolve()
     output_dir = Path(args.output_dir).resolve()
     runtime_root = Path(args.runtime_root).resolve() if args.runtime_root else output_dir / "_runtime"

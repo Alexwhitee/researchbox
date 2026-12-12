@@ -1,0 +1,534 @@
+"""Freeze approved Python experiments and reconcile local and strict GPU runs."""
+from __future__ import annotations
+
+from argparse import Namespace
+from contextlib import redirect_stdout
+import copy
+import hashlib
+import io
+import math
+import os
+from pathlib import Path
+import re
+import shlex
+import socket
+import sys
+import time
+
+from workflow_state import artifact, digest, local, locked, log, now, read, require, sha, verify, write
+from workflow_policy import (SCRIPTS, UNITS, check_action, contract, covered, limits, metric, verify_idea)
+import run_manifest as runner
+import validate_cards as cards
+
+TRIAL = ("smoke", "pilot", "trial")
+FORMAL = ("full", "supplement")
+ALLOWED = {".py", ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".txt", ".r", ".cpp", ".cu", ".h"}
+EXCLUDE = re.compile(r"(?i)(^\.|__pycache__|^venv$|^node_modules$|credentials?|secrets?|password|token\b|private.key|id_rsa)")
+
+
+def snapshot(root, names):
+    require(isinstance(names, list) and names and len(names) == len(set(names)), "declare exact source files")
+    files = {}
+    h = hashlib.sha256()
+    for name in sorted(names, key=Path):
+        path = local(root, name)
+        require(path.is_file() and path.relative_to(root).as_posix() == name and path.suffix.lower() in ALLOWED
+                and not any(EXCLUDE.search(part) for part in Path(name).parts), f"excluded source: {name}")
+        content = path.read_bytes()
+        require(not re.search(rb"(?i)-----BEGIN .*PRIVATE KEY|(?:api[_-]?key|password|secret|token)\s*[:=]\s*['\"][^'\"]{6,}",
+                              content), "redact protected values before snapshotting")
+        files[name] = sha(path)
+        h.update(name.encode() + b"\0" + files[name].encode() + b"\0")
+    dest = "runs/_sources/" + h.hexdigest()
+    directory = local(root, dest)
+    if not directory.exists():
+        for name in files:
+            out = local(root, dest + "/" + name)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with out.open("xb") as f:
+                f.write(local(root, name).read_bytes())
+            out.chmod(0o444)
+    result = dict(path=dest, sha256=h.hexdigest(), files=files)
+    check_snapshot(root, result)
+    return result
+
+
+def check_snapshot(root, snap):
+    directory = local(root, snap["path"])
+    require(not any(p.is_symlink() for p in directory.rglob("*"))
+            and runner.tree_sha256(directory) == snap["sha256"], "source snapshot changed")
+    for name, expected in snap["files"].items():
+        require(sha(local(root, name)) == expected, "working source changed; revalidate affected checks")
+
+
+def projected(root, s):
+    plan = read(local(root, s["plan"]))
+    claims = contract(root, s)
+    require(set(claims) == {r["id"] for r in plan["claims"]}, "plan and contract have different claims")
+    for row in plan["claims"]:
+        c = claims[row["id"]]
+        require(all(row[k] == c[k] for k in ("statement", "minimum_convincing_evidence", "anti_claim"))
+                and row["primary"] is (c["primary"].lower() == "true"), "claim differs from contract")
+    errors, warnings, _ = cards.validate(plan)
+    require(not errors and not warnings, f"invalid plan: {errors + warnings}")
+    completed = {}
+    for b in s["batches"]:
+        if b["status"] == "success" and b["round"] == s["round"]:
+            for job in b["jobs"]:
+                completed[job["card_id"]] = (job["version"], b["approval"])
+    for card in plan["cards"]:
+        # Only actual receipts can unlock a dependency. A handwritten 'completed' cannot.
+        past = completed.get(card["id"])
+        if past and past[0] == cards.card_revision(card):
+            card.update(status="completed", approval=past[1])
+        else:
+            card.update(status="draft", approval={})
+        for key in ("card_status", "approved"):
+            card.pop(key, None)
+    return plan
+
+
+def check_inputs(root, s, spec):
+    require(spec["context"] == digest([s["project_id"], s["round"], s["scope"], s["protocol"],
+                                       s["artifacts"]["contract"], s["artifacts"]["inventory"]]),
+            "authorization context changed")
+    verify(root, s["artifacts"]["inventory"])
+    if s.get("idea_dir"):
+        verify_idea(root, s)
+    check_snapshot(root, spec["snapshot"])
+    verify(root, spec["data"])
+    plan = projected(root, s)
+    index = {c["id"]: c for c in plan["cards"]}
+    for j in spec["jobs"]:
+        c = index[j["card_id"]]
+        require(j["version"] == cards.card_revision(c), "card changed; request a new batch")
+        for dep in c["dependencies"]:
+            require(index[dep]["status"] == "completed", "missing successful dependency")
+            if c["mode"] == "ablation" and index[dep]["priority"] == "P0":
+                verify(root, s["artifacts"]["ledger"])
+                require(index[dep]["claim_id"] in s["writable"], "main result has not unlocked ablation")
+    if spec["kind"] in FORMAL:
+        require(s["checks"].get("pilot") == spec["snapshot"]["sha256"]
+                and s["checks"].get("smoke") == spec["snapshot"]["sha256"], "missing smoke or pilot")
+        require(s["checks"].get("protocol") == digest([s["protocol"], s["artifacts"]["contract"]]),
+                "trial protocol changed")
+        for b in s["batches"]:
+            if b["kind"] in TRIAL and b["status"] == "success" and b["round"] == s["round"]:
+                verify(root, b["data"])
+                for j in b["jobs"]:
+                    verify(root, j["metrics"])
+                    verify(root, j["manifest"])
+                    require(j["version"] == cards.card_revision(index[j["card_id"]]), "trial card changed")
+                    validate_result(root, b, j, receipt(root, b, j))
+        if spec["kind"] == "supplement":
+            for name in ("audit", "ledger"):
+                verify(root, s["artifacts"][name])
+            formal_sources(root, s)
+    return plan
+
+
+def prepare(root, s, data):
+    kind = data["kind"]
+    require(kind in TRIAL + FORMAL, "invalid batch kind")
+    scope = s["scope"]
+    forbidden = set(scope.get("forbid", []))
+    actions = {"trial", kind} if kind in TRIAL else {"formal", "full", kind}
+    if kind == "trial":
+        actions.update(("smoke", "pilot"))
+    require(s.get("trial_allowed") and not forbidden.intersection(actions | {"dispatch"}), "outside user scope")
+    require(data["data"] in scope.get("data", []), "data outside authorized scope")
+    source = artifact(root, data["data"])
+    require(verify(root, source).stat().st_size > 0, "empty data")
+    split = data["split"]
+    require(isinstance(split, str) and split.strip(), "missing split")
+    if kind in TRIAL:
+        require(split.lower() in ("validation", "dev", "val", "train" if kind == "smoke" else "pilot"),
+                "use validation inputs for selection")
+    else:
+        require(data.get("independent") is True and split.lower() not in ("train", "validation", "dev", "val", "pilot")
+                and all(b["data"]["sha256"] != source["sha256"] for b in s["batches"] if b["kind"] in TRIAL),
+                "need an independent evaluation set")
+    require(not set(data["sources"]).intersection(scope.get("data", [])), "data must stay outside source snapshot")
+    snap = snapshot(root, data["sources"])
+    gpu = data.get("gpu", False)
+    require(type(gpu) is bool and (not gpu or scope.get("gpus")), "GPU not authorized")
+    if gpu:
+        require((not s.get("pilot_only") or (kind in FORMAL and "G3" in s["human_gates"]))
+                and "gpu" not in forbidden, "local CPU only")
+        require(scope.get("host") == socket.gethostname() and scope.get("conda"),
+                "run on the authorized GPU host, with a named conda environment")
+    if kind == "pilot":
+        require(s["checks"].get("smoke") == snap["sha256"], "missing smoke for these sources")
+    plan = projected(root, s)
+    index = {c["id"]: c for c in plan["cards"]}
+    batch_id = data["id"]
+    require(re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,48}", batch_id)
+            and not any(b["id"] == batch_id for b in s["batches"]), "invalid or used batch id")
+    jobs, per_card = [], {}
+    for raw in data["jobs"]:
+        c = index[raw["card_id"]]
+        require(c["status"] == "draft" and c["mode"] in cards.MODES, "use a new card for additional work")
+        require((kind in TRIAL) == (c["evidence_label"] == "PRELIMINARY_NON_PAPER"),
+                "wrong evidence level for this batch")
+        require(s["protocol"]["metric"] in c["metrics"], "primary metric changed")
+        argv = raw["argv"]
+        require(isinstance(argv, list) and len(argv) >= 4 and all(isinstance(arg, str) for arg in argv)
+                and argv[0] == "python" and argv[1].endswith(".py") and argv[1] in snap["files"]
+                and argv[1] in scope.get("commands", []) and "{metrics}" in argv and "{data}" in argv,
+                "expected authorized python script and {data}, {metrics} arguments")
+        require(all(not Path(arg).is_absolute() and ".." not in Path(arg).parts and "://" not in arg for arg in argv),
+                "use frozen relative paths and input placeholders")
+        seconds = raw["timeout_seconds"]
+        require(type(seconds) is int and seconds > 0, "positive timeout required")
+        completion = c["completion_contract"]
+        step_cap = completion.get("max_steps")
+        args = [arg.partition("=")[2] if "=" in arg else (argv + [""])[i + 1]
+                for i, arg in enumerate(argv) if arg.partition("=")[0] in ("--max_steps", "--max-steps")]
+        if args or step_cap is not None:
+            require(type(step_cap) is int and step_cap > 0 and args == [str(step_cap)],
+                    "training command must bind the card's max_steps")
+        minimum = completion.get("min_samples", 1)
+        require(type(minimum) is int and minimum > 0, "invalid minimum sample count")
+        seed = raw.get("seed")
+        require((type(seed) is int and "{seed}" in argv) or
+                (seed is None and c["seed_protocol"].get("na_reason") and "{seed}" not in argv), "bind the seed")
+        per_card.setdefault(c["id"], []).append((seed, seconds))
+        run_id = f"r{s['project_id'][:12]}-{batch_id}-{len(jobs) + 1}"
+        jobs.append(dict(card_id=c["id"], claim_id=c["claim_id"], version=cards.card_revision(c),
+                         argv=argv, seed=seed, seconds=seconds, id=run_id))
+    require(jobs, "empty batch")
+    for cid, items in per_card.items():
+        c = index[cid]
+        require(all(index[d]["status"] == "completed" for d in c["dependencies"]), "unmet dependency")
+        seeds, times = zip(*items)
+        sp = c["seed_protocol"]
+        require(len(set(seeds)) == len(seeds) and (("seeds" not in sp or set(sp["seeds"]) == set(seeds))
+                and ("n_seeds" not in sp or sp["n_seeds"] == len(seeds))), "seed coverage mismatch")
+        b = c["budget"]
+        require(not b.get("api_cost"), "unmetered paid API calls cannot be dispatched")
+        require((gpu and b["gpu_hours"] * 3600 >= sum(times)) or (not gpu and b["gpu_hours"] == 0),
+                "card GPU limit or target mismatch")
+        require("wall_hours" not in b or b["wall_hours"] * 3600 >= sum(times), "card time limit exceeded")
+    total = sum(j["seconds"] for j in jobs)
+    spec = dict(id=batch_id, kind=kind, round=s["round"], gpu=gpu, split=split, jobs=jobs, data=source,
+                interpreter=sys.executable, python_version=sys.version,
+                snapshot=snap, cost=limits(dict(wall_seconds=total, gpu_seconds=total if gpu else 0)),
+                context=digest([s["project_id"], s["round"], scope, s["protocol"],
+                                s["artifacts"]["contract"], s["artifacts"]["inventory"]]))
+    check_inputs(root, s, spec)
+    return spec
+
+
+def grant(root, s, spec, decision):
+    require(covered(s, spec["cost"]), "insufficient authorized budget")
+    require(spec["kind"] in TRIAL or not s.get("pilot_only"), "only preliminary runs authorized")
+    plan = check_inputs(root, s, spec)
+    approval = {"approved_by": decision["source"], "approved_at": decision["time"], "decision": decision["id"]}
+    batch = copy.deepcopy(spec)
+    batch.update(status="approved", approval=approval, fingerprint=digest(spec))
+    for c in plan["cards"]:
+        if any(j["card_id"] == c["id"] for j in spec["jobs"]):
+            c.update(status="approved", approval=approval)
+    for j in batch["jobs"]:
+        card = cards.execution_card(plan, j["card_id"])
+        card.update(split=spec["split"], workflow=dict(project=s["project_id"], batch=batch["id"],
+                    fingerprint=batch["fingerprint"], run_id=j["id"], gpu=spec["gpu"], seed=j["seed"],
+                    data=spec["data"], source=spec["snapshot"]["sha256"], argv=j["argv"], timeout_seconds=j["seconds"]))
+        name = f"runs/_batches/{batch['id']}/{j['id']}.json"
+        path = local(root, name)
+        require(not path.exists() or read(path) == card, "existing execution snapshot")
+        write(path, card)
+        j.update(status="pending", card=artifact(root, name))
+    s["batches"].append(batch)
+    s.update(stage="dispatch", grant=batch["fingerprint"], pending_decision=None)
+
+
+def paths(job):
+    return Path("runs") / job["card_id"] / job["id"]
+
+
+def command(root, batch, job):
+    replacements = {"{metrics}": str(root / paths(job) / "metrics.json"),
+                    "{data}": str(local(root, batch["data"]["path"])), "{seed}": str(job["seed"]),
+                    "{split}": batch["split"], "{output}": str(root / paths(job))}
+    return [batch["interpreter"], *(replacements.get(arg, arg) for arg in job["argv"][1:])]
+
+
+def receipt(root, batch, job):
+    path = paths(job) / "run_manifest.json"
+    result = read(local(root, path))
+    require(result["run_id"] == job["id"] and result["experiment_id"] == job["card_id"]
+            and result["card_sha256"] == job["card"]["sha256"]
+            and result["command"] == command(root, batch, job)
+            and result["configuration_identity"]["card_revision"] == job["version"]
+            and result["code_identity"]["snapshot"] == batch["snapshot"], "receipt identity mismatch")
+    return result
+
+
+def validate_result(root, batch, job, result):
+    require(type(result["exit_code"]) is int and result["exit_code"] == 0 and result["timed_out"] is False,
+            f"child exit {result['exit_code']}")
+    verify(root, batch["data"])
+    errors = runner.validate_manifest(result, check_files=True, base=root)
+    require(not errors and result["manifest_completeness"] == "COMPLETE", f"incomplete receipt: {errors}")
+    name = (paths(job) / "metrics.json").as_posix()
+    obj = read(local(root, name))
+    require(any(a["path"] == name and a["kind"] == "metrics" for a in result["artifacts"]), "unregistered output")
+    require(obj["split"] == batch["split"] and type(obj["n"]) is int and obj["n"] > 0
+            and type(obj.get("seed")) is type(job["seed"]) and obj.get("seed") == job["seed"],
+            "wrong split, seed or sample count")
+    card = read(verify(root, job["card"]))
+    completion = card["completion_contract"]
+    require(obj["n"] >= completion.get("min_samples", 1), "too few samples")
+    if "max_steps" in completion:
+        steps = obj.get("completed_steps")
+        require(type(steps) is int and 0 < steps <= completion["max_steps"], "invalid training steps")
+    for key in card["metrics"]:
+        metric(obj, key)
+    return artifact(root, name)
+
+
+def reconcile(root, s):
+    if not s["batches"] or s["batches"][-1]["status"] != "running":
+        return
+    batch = s["batches"][-1]
+    for job in batch["jobs"]:
+        if job["status"] != "started":
+            continue
+        name = paths(job) / "run_manifest.json"
+        if not local(root, name).is_file():
+            state = local(root, f"runs/_runtime/{job['id']}/state.json")
+            job["runtime"] = "unknown"
+            if state.exists():
+                info = read(state)
+                if (os.name == "posix" and info.get("status") == "running"
+                        and type(info.get("pid")) is int and info["pid"] > 0):
+                    try:
+                        os.kill(info["pid"], 0)
+                    except ProcessLookupError:
+                        job["runtime"] = "interrupted"
+                    except PermissionError:
+                        job["runtime"] = "orphaned"
+                    else:
+                        job["runtime"] = "running"
+            continue
+        if batch["gpu"]:
+            exit_file = local(root, f"runs/_batches/{batch['id']}/{job['id']}.exit")
+            if not exit_file.is_file():
+                job["runtime"] = "unknown"
+                continue
+        result = receipt(root, batch, job)
+        job.pop("runtime", None)
+        job["manifest"] = artifact(root, name.as_posix())
+        duration = result["duration_seconds"]
+        require(type(duration) in (float, int) and 0 <= duration < math.inf, "invalid duration")
+        try:
+            if batch["gpu"]:
+                require(exit_file.read_text().strip() == "0", "strict queue worker failed")
+            job["metrics"] = validate_result(root, batch, job, result)
+            job["status"] = "success"
+        except (ValueError, TypeError, KeyError, OSError) as exc:
+            job.update(status="failed", reason=str(exc))
+        settle(s, batch, job, duration)
+    if all(j["status"] in ("success", "failed", "cancelled") for j in batch["jobs"]):
+        passed = all(j["status"] == "success" for j in batch["jobs"])
+        batch["status"] = "success" if passed else "failed"
+        s.update(stage="verify" if batch["kind"] in TRIAL else "audit", grant=None)
+        log(s, "run", "system", batch["status"], batch["id"], batch["fingerprint"],
+            f"[运行卡](runs/_batches/{batch['id']}/)")
+
+
+def settle(s, batch, job, duration):
+    for k in ("wall_seconds", "gpu_seconds") if batch["gpu"] else ("wall_seconds",):
+        s["budget"]["reserved"][k] -= job["seconds"]
+        s["budget"]["consumed"][k] += duration
+
+
+def cancel_pending(s, batch):
+    for j in batch["jobs"]:
+        if j["status"] == "pending":
+            if batch["status"] == "running":
+                settle(s, batch, j, 0)
+            j["status"] = "cancelled"
+
+
+def active(root, s, bid):
+    check_action(s, "dispatch")
+    b = s["batches"][-1]
+    require(b["id"] == bid and b["fingerprint"] == s["grant"], "wrong batch")
+    require(b["interpreter"] == sys.executable and b["python_version"] == sys.version,
+            "Python runtime changed; use the approved environment")
+    check_inputs(root, s, b)
+    for j in b["jobs"]:
+        verify(root, j["card"])
+    return b
+
+
+def worker(root, bid, run_id):
+    with locked(root) as s:
+        b = active(root, s, bid)
+        j = next((item for item in b["jobs"] if item["id"] == run_id), None)
+        require(b["status"] == "running" and j and j["status"] == "pending", "already claimed or not reserved")
+        timeout = j["seconds"]
+        if "deadline_epoch" in s["scope"]:
+            timeout = min(timeout, int(s["scope"]["deadline_epoch"] - time.time()))
+        if b["gpu"]:
+            require(socket.gethostname() == s["scope"]["host"]
+                    and int(os.environ["CUDA_VISIBLE_DEVICES"]) in s["scope"]["gpus"], "GPU outside grant")
+            if os.environ.get("CONDA_PREFIX"):
+                require(Path(sys.prefix).resolve() == Path(os.environ["CONDA_PREFIX"]).resolve(),
+                        "activate the approved Python environment before dispatch")
+            timeout = min(timeout, int(b["deadline"] - time.time()))
+        require(timeout > 0 and not local(root, paths(j)).exists(), "deadline or previous output")
+        j.update(status="started", started=now())
+        args = Namespace(command=command(root, b, j), card=j["card"]["path"], run_root="runs", run_id=run_id,
+                         runtime_root="runs/_runtime", timeout_seconds=timeout, code_dir=b["snapshot"]["path"],
+                         config_dir=None, metric_file=[(paths(j) / "metrics.json").as_posix()], artifact=[],
+                         stop_file=f"runs/_batches/{bid}/CANCEL")
+    # Only the process holding the recorded claim reaches this call. The runtime manages the process tree.
+    require(Path.cwd().resolve() == root, "run worker from project root")
+    with redirect_stdout(io.StringIO()):
+        runner.do_run(args, frozen=b["snapshot"])
+    if b["gpu"]:
+        # The outer queue writes its exit receipt only after this worker exits.
+        validate_result(root, b, j, receipt(root, b, j))
+        return True
+    with locked(root) as s:
+        reconcile(root, s)
+        return next(j for b in s["batches"] if b["id"] == bid
+                    for j in b["jobs"] if j["id"] == run_id)["status"] == "success"
+
+
+def gpu_manifest(root, s, b):
+    import queue_manager
+    jobs = []
+    for j in b["jobs"]:
+        argv = [sys.executable, str(SCRIPTS / "workflow.py"), "_run", "--project", str(root),
+                "--batch", b["id"], "--run-id", j["id"]]
+        jobs.append({"id": j["id"], "cmd": shlex.join(argv),
+                     "expected_output": (paths(j) / "run_manifest.json").as_posix()})
+    scope = s["scope"]
+    manifest = dict(project=s["project_id"], fingerprint=b["fingerprint"], strict=True, cwd=str(root),
+                    conda=scope["conda"], gpus=scope["gpus"], max_parallel=scope.get("concurrency", 1),
+                    deadline_epoch=b["deadline"], stop_file=str(root / "runs/_batches" / b["id"] / "STOP"),
+                    pause_file=str(root / "runs/_batches" / b["id"] / "PAUSE"),
+                    phases=[{"name": b["id"], "jobs": jobs}])
+    errors, _ = queue_manager.validate_manifest(manifest)
+    require(not errors, str(errors))
+    return manifest
+
+
+def dispatch(root, bid, revision=None):
+    import subprocess
+    with locked(root, revision) as s:
+        reconcile(root, s)
+        if s["batches"] and s["batches"][-1]["id"] == bid and s["batches"][-1]["status"] in ("success", "failed"):
+            return
+        b = active(root, s, bid)
+        folder = root / "runs/_batches" / bid
+        if b["status"] == "approved":
+            require(covered(s, b["cost"]), "budget exhausted")
+            for key in UNITS:
+                s["budget"]["reserved"][key] += b["cost"][key]
+            b.update(status="running", deadline=int(time.time()) + b["cost"]["wall_seconds"])
+            if "deadline_epoch" in s["scope"]:
+                b["deadline"] = min(b["deadline"], s["scope"]["deadline_epoch"])
+            s["stage"] = "running"
+            if b["gpu"]:
+                write(folder / "manifest.json", gpu_manifest(root, s, b))
+                b["queue"] = artifact(root, f"runs/_batches/{bid}/manifest.json")
+        if b["gpu"]:
+            require(socket.gethostname() == s["scope"]["host"], "wrong GPU host")
+            path = verify(root, b["queue"])
+            manifest = read(path)
+            require(manifest == gpu_manifest(root, s, b), "queue manifest changed")
+        elif any(j["status"] == "started" for j in b["jobs"]):
+            return
+    if b["gpu"]:
+        import fcntl
+        import queue_manager
+        args = Namespace(manifest=str(path), state=str(folder / "queue_state.json"), poll=5)
+        with open(args.state + ".lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with redirect_stdout(io.StringIO()):
+                queue_manager.run_queue(args, manifest, str(folder))
+        with locked(root) as s:
+            current = s["batches"][-1]
+            require(current["id"] == bid, "queue changed during reconciliation")
+            states = {r["id"]: r for r in read(Path(args.state))["jobs"]}
+            for j in current["jobs"]:
+                if j["status"] == "pending" and states[j["id"]]["status"] == "stuck":
+                    j.update(status="failed", reason=states[j["id"]]["error"])
+                    settle(s, current, j, 0)
+            reconcile(root, s)
+        return
+    for j in b["jobs"]:
+        if j["status"] != "pending":
+            continue
+        with locked(root) as current:
+            if current["status"] != "active" or current["stage"] != "running":
+                break
+        result = subprocess.run([sys.executable, str(SCRIPTS / "workflow.py"), "_run", "--project", str(root),
+                                 "--batch", bid, "--run-id", j["id"]], cwd=root, stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True)
+        if result.returncode:
+            with locked(root) as current:
+                reconcile(root, current)
+                job = next(x for x in current["batches"][-1]["jobs"] if x["id"] == j["id"])
+                if job["status"] != "failed":
+                    raise ValueError(result.stderr or "launch unresolved; check runtime before resuming")
+                cancel_pending(current, current["batches"][-1])
+                reconcile(root, current)
+            break
+
+
+def formal_sources(root, s):
+    registered = {}
+    for b in s["batches"]:
+        if b["kind"] not in FORMAL or b["round"] != s["round"] or b["status"] not in ("success", "failed"):
+            continue
+        verify(root, b["data"])
+        for prior in s["batches"]:
+            if prior["kind"] in TRIAL and prior["round"] == b["round"] and prior["status"] == "success":
+                verify(root, prior["data"])
+        for j in b["jobs"]:
+            if j["status"] != "success":
+                continue
+            if b["gpu"]:
+                exit_file = local(root, f"runs/_batches/{b['id']}/{j['id']}.exit")
+                require(exit_file.read_text().strip() == "0", "strict queue exit changed")
+            verify(root, j["manifest"])
+            result = receipt(root, b, j)
+            metrics = validate_result(root, b, j, result)
+            require(metrics == j["metrics"], "raw metrics changed; re-audit")
+            card = read(verify(root, j["card"]))
+            require(card["paper_evidence_eligible"] is True, "preliminary result")
+            registered.setdefault(j["claim_id"], {})[metrics["path"]] = dict(seed=j["seed"], metrics=card["metrics"])
+    for entry in s.get("imports", []):
+        result = read(verify(root, entry))
+        if result.get("schema_version") == "1.1":
+            card = read(verify(root, dict(path=result["card_path"], sha256=result["card_sha256"])))
+            source = card["workflow"]["data"]
+            if not local(root, source["path"]).is_file():
+                require(not s.get("evidence"), "source input missing since audit")
+                continue
+            verify(root, source)
+        for name in [result["environment_path"], *(a["path"] for a in result["artifacts"])]:
+            local(root, name)
+        errors = runner.validate_manifest(result, check_files=True, base=root)
+        require(not errors and result["exit_code"] == 0 and result["timed_out"] is False
+                and result["manifest_completeness"] == "COMPLETE", "incomplete imported run")
+        card = read(verify(root, dict(path=result["card_path"], sha256=result["card_sha256"])))
+        require(not runner.check_card(card) and card["paper_evidence_eligible"] is True
+                and result["experiment_id"] == card["experiment_id"]
+                and result["configuration_identity"]["card_revision"] == card["card_revision"], "invalid import")
+        if result["schema_version"] == "1.1":
+            provenance = card["workflow"]
+            require(provenance["source"] == result["code_identity"]["snapshot"]["sha256"]
+                    and provenance["run_id"] == result["run_id"], "import provenance mismatch")
+        for a in result["artifacts"]:
+            if a["kind"] == "metrics":
+                verify(root, a)
+                registered.setdefault(card["claim_id"], {})[a["path"]] = dict(
+                    seed=card.get("workflow", {}).get("seed", result["run_id"]), metrics=card["metrics"])
+    return registered

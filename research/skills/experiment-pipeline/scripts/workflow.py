@@ -1,0 +1,726 @@
+#!/usr/bin/env python3
+"""Host-driven ResearchBox workflow. JSON events in, one allowed next action out."""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from workflow_state import (STATE, artifact, atomic, digest, find_project, gates, load, local, locked, log,
+                            read, require, safe_input, verify)
+from workflow_policy import (changed_locations, check_action, check_writing, contract, covered, evaluate, finish_draft,
+                             integrity_tool, limits, protocol, remaining, rows, scope_check, validate_trial,
+                             verify_evidence, verify_idea)
+import workflow_runs as runs
+
+REPORT = "outputs/experiment-pipeline/handoff.md"
+NEXT = {"survey": "research-idea: position and pool", "choose": "choose direction",
+        "investigate": "research-idea: investigate selected candidate and check report",
+        "plan": "paper contract, experiment-plan and read-only inventory",
+        "resources": "review resources", "implement": "implement approved scope, then freeze trial",
+        "trial": "freeze smoke and pilot", "pilot": "freeze pilot", "full": "preview formal batch",
+        "approve": "review exact batch", "dispatch": "dispatch approved batch",
+        "running": "resume to reconcile existing work", "verify": "review smoke and pilot evidence",
+        "audit": "result-audit, result-to-claim, analysis", "conclude": "review outcomes",
+        "supplement": "prepare minimal supplement", "improve": "diagnose and record affected scope",
+        "write": "paper-pipeline: draft and integrity-audit", "done": "deliver artifacts"}
+
+
+def finish(s, reason):
+    if s.get("grant"):
+        b = s["batches"][-1]
+        require(b["status"] == "approved", "reconcile unfinished work before delivery")
+        runs.cancel_pending(s, b)
+        b["status"] = "withdrawn"
+        s["grant"] = None
+    s.update(stage="done", status="finished", pending_decision=None, reason=reason)
+    log(s, "delivery", "system", "report" if "draft" not in s["artifacts"] else "draft", reason)
+
+
+def initialize(root, s, data):
+    require(isinstance(data["goal"], str) and data["goal"].strip(), "research goal required")
+    target = data.get("target", "auto")
+    require(target in ("auto", "survey", "ideas", "plan", "implementation", "pilot", "analysis", "draft"),
+            "unknown target")
+    s.update(goal=data["goal"], human_gates=gates(data), target=target, paper=data.get("paper", "paper"),
+             budget=dict(limits=limits(data.get("limits", {})), consumed=limits({}), reserved=limits({})),
+             scope=scope_check(data.get("scope", {})), pilot_only=False)
+    require(s["paper"] in ("paper", "thesis"), "unknown paper type")
+    log(s, "start", "human", target, s["goal"])
+    if data.get("import_contract"):
+        s["artifacts"]["contract"] = artifact(root, data["import_contract"])
+        contract(root, s)
+        s["stage"] = "plan"
+        if data.get("manifests") or data.get("audit_only"):
+            s["imports"] = [artifact(root, p) for p in data.get("manifests", [])]
+            runs.formal_sources(root, s)
+            s["stage"] = "audit"
+    elif data.get("manifests"):
+        raise ValueError("import the corresponding contract first")
+
+
+def offer(root, s, gate, preview, automatic):
+    s["stage"] = {"G1": "choose", "G2": "resources", "G3": "approve", "G4": "conclude"}[gate]
+    token = digest([s["project_id"], s["revision"], s["round"], gate, preview])
+    s["pending_decision"] = {"id": token, "gate": gate, "preview": preview}
+    if gate not in s["human_gates"]:
+        decide(root, s, dict(automatic, id=token), automatic=True)
+
+
+def choose(root, s, choice, data, preview):
+    import idea_run
+    ordered = data.get("backups", [])
+    require(choice in preview["candidates"] and isinstance(ordered, list)
+            and len({choice, *ordered}) == len(ordered) + 1
+            and set(ordered) <= set(preview["candidates"]), "invalid direction or backup list")
+    folder = local(root, s["idea_dir"])
+    state = read(folder / "idea-state.json")
+    require(pool_identity(state) == preview["pool"], "candidate pool changed")
+    if data.get("accept_trial") is True:
+        require(preview.get("trial_seconds") == 900, "trial not offered")
+    for item in state["pool"]:
+        if item["id"] != choice and not item.get("novelty"):
+            idea_run.apply(folder, "decide", dict(candidate_id=item["id"], action="park",
+                           reason=f"prioritize {choice}", restart="explicit backup or new G1 selection"))
+    s.update(selected_idea=choice, backup_ideas=ordered, stage="investigate")
+    if data.get("accept_trial") is True:
+        s["budget"]["limits"]["wall_seconds"] = 900
+        s["pilot_only"] = True
+        s["scope"]["implement"] = True
+
+
+def pool_identity(state):
+    return digest([(i["id"], {k: i["idea"][k] for k in ("question", "mechanism", "hypothesis")})
+                   for i in state["pool"]])
+
+
+def resources(root, s, choice, data, preview, automatic):
+    require(choice in ("ready", "implement", "trial", "revise"), "unknown resource choice")
+    verify(root, s["artifacts"]["inventory"])
+    require(digest(runs.projected(root, s)) == preview["plan"], "experiment plan changed since G2 preview")
+    if choice == "revise":
+        s["stage"] = "plan"
+        return
+    if not automatic and "limits" in data:
+        s["budget"]["limits"] = limits(data["limits"])
+    if not automatic and "scope" in data:
+        s["scope"] = scope_check(data["scope"])
+    s["resource_confirmation"] = "verified_scope_only" if automatic else "author_inventory"
+    if not preview["ready"] or choice == "ready":
+        finish(s, "已保留方案。补齐必要资源或明确实施范围后，从资源盘点继续。")
+        return
+    if "implement" in s["scope"].get("forbid", []) or (automatic and s["scope"].get("implement") is not True):
+        finish(s, "尚无实施授权。明确允许修改的代码和配置后，从资源盘点继续。")
+        return
+    if choice == "trial" and remaining(s)["wall_seconds"] <= 0:
+        finish(s, "已保留实验方案。明确可用设备和试跑时间上限后，从资源盘点继续。")
+        return
+    s.update(implementation=True, trial_allowed=choice == "trial", stage="implement")
+    check_action(s, "implement")
+
+
+def approve(root, s, spec, decision, data):
+    if "limits" in data:
+        s["budget"]["limits"] = limits(data["limits"])
+    if spec["kind"] in runs.FORMAL and s.get("pilot_only"):
+        require("limits" in data and data.get("authorize_full") is True, "explicit formal budget required")
+        s["pilot_only"] = False
+    runs.grant(root, s, spec, decision)
+
+
+def formal(root, s, spec):
+    if "G3" not in s["human_gates"] and (not covered(s, spec["cost"]) or s.get("pilot_only")):
+        finish(s, "正式实验的权限或余额不足。缩小批次或更新额度后重新核对。")
+        return
+    offer(root, s, "G3", spec, dict(choice="approve", reason="冒烟与先导已通过，已核对正式输入与预算。"))
+
+
+def conclude(root, s, choice, data, preview, decision, automatic):
+    if choice == "write":
+        if not s["writable"]:
+            finish(s, "本轮缺少可写的正式结果。先复核缺失的证据和研究贡献。")
+            return
+        s["stage"] = "write"
+        check_writing(root, s)
+    elif choice == "supplement":
+        spec = preview.get("batch")
+        if not spec:
+            require(not automatic, "no concrete supplement")
+            require("approve_batch" not in data, "no matching preview")
+            s["stage"] = "supplement"
+        elif not automatic and "approve_batch" in data:
+            require(data["approve_batch"] == digest(spec), "supplement differs from the reviewed scope")
+            decision["approved_batch"] = digest(spec)
+            s["gaps"].append(preview["gap"])
+            approve(root, s, spec, decision, data)
+        else:
+            s["gaps"].append(preview["gap"])
+            formal(root, s, spec)
+    elif choice == "improve":
+        require(not automatic, "method change needs explicit delegation")
+        s["stage"] = "improve"
+    else:
+        require(choice == "report", "unknown G4 action")
+        finish(s, data["reason"])
+
+
+def decide(root, s, data, automatic=False):
+    pending = s["pending_decision"]
+    require(pending and data["id"] == pending["id"], "decision is missing, outdated or belongs to a different project")
+    gate, preview = pending["gate"], pending["preview"]
+    require(automatic == (gate not in s["human_gates"]), "wrong decision source")
+    choice = data["choice"]
+    require(isinstance(choice, str) and choice, "explicit choice required")
+    source = "delegated" if automatic else "human"
+    binding = digest(preview)
+    evidence = {"G1": s.get("idea_dir", ""), "G2": s.get("plan", ""), "G3": s.get("plan", ""),
+                "G4": s["artifacts"].get("audit", {}).get("path", "")}[gate]
+    decision = log(s, gate, source, choice, data["reason"], binding, evidence)
+    decision.update(request=pending["id"], answer=answer_key(data))
+    s["pending_decision"] = None
+    if choice in ("stop", "decline"):
+        finish(s, data["reason"])
+    elif gate == "G1":
+        if choice == "explore":
+            s["stage"] = "survey"
+        else:
+            choose(root, s, choice, data, preview)
+    elif gate == "G2":
+        resources(root, s, choice, data, preview, automatic)
+    elif gate == "G3":
+        if choice in ("revise", "pilot", "shrink"):
+            s["stage"] = {"revise": "improve", "pilot": "trial", "shrink": preview["kind"]}[choice]
+            if choice == "pilot":
+                s["checks"].pop("pilot", None)
+        else:
+            require(choice == "approve", "explicit batch approval required")
+            approve(root, s, preview, decision, data)
+    else:
+        conclude(root, s, choice, data, preview, decision, automatic)
+
+
+def register_pool(root, s, data):
+    import idea_run
+    folder = local(root, data["idea_dir"])
+    state = read(folder / "idea-state.json")
+    result = idea_run.apply(folder, "status", {})
+    require(result["next"] != "position", "complete research positioning first")
+    ids = [i["id"] for i in state["pool"] if result["candidates"].get(i["id"], {}).get("action") != "retire"]
+    s["idea_dir"] = data["idea_dir"]
+    if not ids or s["target"] == "ideas":
+        finish(s, "没有合格方向。新增材料或改变约束后可重新探索。" if not ids else "已按要求交付候选对比。")
+        return
+    order = data["order"]
+    require(len(order) == len(ids) and set(order) == set(ids), "rank every available direction")
+    preview = dict(candidates=order, pool=pool_identity(state), recommendation=data["reason"])
+    if s["human_gates"] == ["G1", "G3"] and not s["budget"]["limits"]["wall_seconds"]:
+        preview["trial_seconds"] = 900
+    offer(root, s, "G1", preview, dict(choice=order[0], reason=data["reason"], backups=order[1:]))
+
+
+def register_plan(root, s, data):
+    require(s.get("idea_dir") or "contract" in s["artifacts"], "select an idea or import a verified contract")
+    if s.get("idea_dir"):
+        verify_idea(root, s)
+    s["artifacts"]["contract"] = artifact(root, data["contract"])
+    inventory = artifact(root, data["inventory"])
+    s["artifacts"]["inventory"] = inventory
+    entries = read(verify(root, inventory))
+    require(isinstance(entries, list) and entries, "list the resources first")
+    ready = True
+    for item in entries:
+        require(item["state"] in ("verified", "unverified", "unavailable", "unknown")
+                and item["name"] and item["use"] and type(item["required"]) is bool
+                and type(item["allowed"]) is bool, "invalid inventory item")
+        if item["required"] and (not item["allowed"] or item["state"] != "verified"):
+            ready = False
+    s.update(plan=data["plan"], protocol=protocol(data["protocol"]))
+    if s["checks"].get("protocol") and s["checks"]["protocol"] != digest([s["protocol"], s["artifacts"]["contract"]]):
+        s.update(checks={}, round=s["round"] + 1, gaps=[])
+    plan = runs.projected(root, s)
+    if s["selected_idea"]:
+        ids = [c["id"] for c in plan["claims"]]
+        log(s, "contract", "host", s["selected_idea"], " → " + ", ".join(ids),
+            s["artifacts"]["contract"]["sha256"], data["contract"])
+    if s["target"] == "plan":
+        finish(s, "已按要求交付实验方案。")
+        return
+    preview = dict(ready=ready, inventory=inventory, plan=digest(plan), protocol=digest(s["protocol"]),
+                   limits=s["budget"]["limits"], scope=s["scope"])
+    offer(root, s, "G2", preview, dict(choice="implement" if s["target"] == "implementation" else "trial",
+          reason="只使用已核实且获准的资源。"))
+
+
+def batch_event(root, s, data):
+    kind = data["kind"]
+    if kind in runs.TRIAL:
+        required = ("pilot",) if kind == "pilot" else ("implement", "trial")
+        require(s["stage"] in required and s["target"] != "implementation", "not ready for this trial")
+    else:
+        require(s["stage"] == kind and kind in runs.FORMAL, "formal checks not satisfied")
+    spec = runs.prepare(root, s, data)
+    if kind in runs.TRIAL:
+        if not covered(s, spec["cost"]):
+            finish(s, "试跑上限超出余额。可缩短试跑或更新资源盘点。")
+            return
+        grant = log(s, "trial", "scope", spec["id"], "符合已授权的试跑范围。", digest(spec))
+        runs.grant(root, s, spec, grant)
+    else:
+        formal(root, s, spec)
+
+
+def review_trial(root, s, data):
+    b = s["batches"][-1]
+    s["checks"].pop("pilot", None)
+    if b["status"] != "success":
+        finish(s, "试跑失败。先核对退出码、运行日志和数据，定位原因后再考虑重试。")
+        return
+    verify(root, b["data"])
+    runs.check_snapshot(root, b["snapshot"])
+    outcome = validate_trial(root, s, b, data)
+    log(s, "trial", "host", outcome, data["reason"], b["fingerprint"])
+    s["checks"]["smoke"] = b["snapshot"]["sha256"]
+    s["checks"]["protocol"] = digest([s["protocol"], s["artifacts"]["contract"]])
+    if outcome == "smoke":
+        s["stage"] = "pilot"
+    elif outcome == "support":
+        s["checks"]["pilot"] = b["snapshot"]["sha256"]
+        s["stage"] = "full"
+        if s["target"] == "pilot":
+            finish(s, "已按要求完成先导验证，未启动正式实验。")
+    elif outcome == "inconclusive" and data.get("probe") and not s.get("extra_probe"):
+        s.update(stage="pilot", extra_probe=data["probe"])
+    else:
+        finish(s, "先导未达到继续条件，停止当前方案。" if outcome == "reject" else "先导证据不足，需要有区分力的新检查。")
+
+
+def analyze(root, s, data):
+    enough = evaluate(root, s, data)
+    if s["target"] == "analysis":
+        finish(s, "已按要求交付分析报告。")
+        return
+    preview = dict(summary=s["summary"], writable=s["writable"], findings=s["findings"],
+                   audit=s["artifacts"]["audit"], remaining=remaining(s))
+    choice, reason = "report", "现有授权和预算内没有能改变核心判断的补充实验，保留分析报告。"
+    if enough and "write" in s["scope"].get("forbid", []):
+        reason = "分析已完成，写稿超出本次委托范围。"
+    elif enough and s["paper"] == "paper" and not integrity_tool().is_file():
+        reason = "分析已完成。安装 paper 包及 integrity-audit 后可从已核验论断继续写作。"
+    elif enough:
+        choice, reason = "write", "论文所需的主论断均有通过审计的证据。"
+    proposal = data.get("supplement")
+    if proposal and (not enough or "G4" in s["human_gates"]):
+        gap = proposal["gap"]
+        require(gap["claim_id"] in contract(root, s) and gap["missing"] and gap["changes_if"],
+                "specify a testable gap")
+        fingerprint = digest([gap["claim_id"], " ".join(gap["missing"].casefold().split())])
+        primary = contract(root, s)[gap["claim_id"]]["primary"].lower() == "true"
+        if ((primary or "G4" in s["human_gates"]) and fingerprint not in s["gaps"] and proposal.get("same_method") is True
+                and proposal.get("new_information") is True and proposal["kind"] == "supplement"):
+            try:
+                spec = runs.prepare(root, s, proposal)
+                require(all(j["claim_id"] == gap["claim_id"] for j in spec["jobs"]), "batch unrelated to gap")
+            except (ValueError, OSError, KeyError) as exc:
+                s["warnings"].append(f"supplement unavailable: {exc}")
+            else:
+                if covered(s, spec["cost"]) and not s.get("pilot_only"):
+                    preview.update(batch=spec, gap=fingerprint, gap_detail=gap, approve_batch=digest(spec))
+                    if not enough:
+                        choice, reason = "supplement", gap["changes_if"]
+    s["recommendation"] = dict(choice=choice, reason=reason)
+    offer(root, s, "G4", preview, dict(choice=choice, reason=reason))
+
+
+def change(root, s, data, source="human"):
+    kind = data["kind"]
+    require(s["stage"] != "running", "reconcile active tasks before modifying scope")
+    if kind == "presentation":
+        log(s, "change", "human", kind, data["reason"])
+        return
+    if kind == "mode":
+        require(not s["pending_decision"] and not s.get("grant"), "resolve or withdraw the open decision first")
+        s["human_gates"] = gates(data, s["human_gates"])
+        log(s, "change", "human", kind, data["reason"])
+        return
+    require(s["status"] != "stopped", "stopped project cannot grant new jobs")
+    if kind == "budget":
+        updated = limits(data["limits"])
+        require(all(updated[k] >= v for k, v in s["budget"]["consumed"].items()), "already consumed")
+        s["budget"]["limits"] = updated
+        log(s, "change", "human", kind, data["reason"])
+        if not s.get("grant") or covered(s, s["batches"][-1]["cost"]):
+            return
+        kind = "batch" if s["batches"][-1]["kind"] in runs.FORMAL else "resources"
+    recheck_g4 = False
+    if s.get("grant"):
+        b = s["batches"][-1]
+        if b["kind"] == "supplement" and "G3" not in s["human_gates"]:
+            recheck_g4 = any(item.get("approved_batch") == b["fingerprint"] for item in s["decisions"])
+            if recheck_g4 and s["gaps"]:
+                s["gaps"].pop()
+        b["status"] = "withdrawn"
+        runs.cancel_pending(s, b)
+    s.update(pending_decision=None, grant=None, status="active", reason="")
+    if "limits" in data:
+        s["budget"]["limits"] = limits(data["limits"])
+    if "scope" in data:
+        require(kind in ("resources", "direction"), "changed scope requires resource review")
+        s["scope"] = scope_check(data["scope"])
+    stages = {"direction": "survey", "hypothesis": "investigate", "resources": "plan",
+              "code": "trial", "protocol": "plan", "batch": "full", "result": "audit"}
+    require(kind in stages, "unknown change type")
+    stage = stages[kind]
+    if kind == "result":
+        require(s.get("imports") or any(b["kind"] in runs.FORMAL for b in s["batches"]),
+                "no results to re-audit")
+        claims = data.get("claims", list(contract(root, s)))
+        require(isinstance(claims, list) and claims and set(claims) <= contract(root, s).keys(), "unknown claim")
+        if s["artifacts"].get("draft"):
+            s["previous_draft"] = s["artifacts"].pop("draft")
+            s["impact_locations"] = changed_locations(root, s, claims)
+        for k in ("summary", "findings", "recommendation", "warnings", "evidence", "limitations"):
+            s.pop(k, None)
+        for k in ("audit", "ledger"):
+            s["artifacts"].pop(k, None)
+        s.update(writable={}, sufficient=False, impact=claims)
+    elif kind == "batch":
+        require("pilot" in s["checks"], "pilot required")
+        if recheck_g4:
+            stage = "audit"
+        elif data.get("supplement"):
+            stage = "supplement"
+    else:
+        if kind == "resources" and s.get("idea_dir") and data.get("resources"):
+            import idea_run
+            updated = idea_run.apply(local(root, s["idea_dir"]), "update", {"resources": data["resources"]})
+            if not updated.get("claim_eligible"):
+                stage = "investigate"
+        if kind != "resources" or data.get("invalidate_trial") is True:
+            s["round"] += 1
+            for k in ("summary", "findings", "warnings", "evidence", "impact", "previous_draft",
+                      "impact_locations", "recommendation", "limitations"):
+                s.pop(k, None)
+            for k in ("ledger", "audit", "draft", "ms_ledger", "links", "visual_links"):
+                s["artifacts"].pop(k, None)
+            s.update(checks={}, gaps=[], writable={}, imports=[])
+            s.pop("extra_probe", None)
+        if kind == "direction":
+            s.update(selected_idea=None, backup_ideas=[])
+        if kind != "code":
+            s.update(implementation=False, trial_allowed=False)
+    affected = {"survey": ("G1", "G2", "G3", "G4"), "investigate": ("G2", "G3", "G4"),
+                "plan": ("G2", "G3", "G4"), "trial": ("G3", "G4"), "full": ("G3", "G4"),
+                "supplement": ("G3", "G4"), "audit": ("G4",)}
+    for item in s["decisions"]:
+        if item["gate"] in affected[stage] and "expired" not in item:
+            item["expired"] = data["reason"]
+    log(s, "change", source, kind, data["reason"])
+    s["stage"] = stage
+
+
+def repair(root, s, data):
+    require(s["status"] not in ("stopped", "paused") and s.get("implementation") and
+            s["scope"].get("repair") is True and "repair" not in s["scope"].get("forbid", []),
+            "repair outside scope")
+    require(s["batches"] and s["batches"][-1]["status"] == "failed"
+            and s["stage"] in ("verify", "audit", "done", "improve"), "diagnose a failed run first")
+    require(data.get("cause") == "implementation", "environment, permission and resource issues require re-planning")
+    kind = data["action"]
+    require(kind in ("patch", "rebuild") and data["issue"].strip(), "identify the failure and choose a remedy")
+    key = digest([s["selected_idea"], data["issue"]])
+    attempts = s.setdefault("attempts", {}).setdefault(key, dict(patch=0, rebuild=0))
+    require(attempts[kind] < 2, "repair limit reached")
+    require(kind != "rebuild" or (attempts["patch"] == 2 and data.get("generated_only") is True),
+            "rebuild only generated code after targeted repairs")
+    attempts[kind] += 1
+    change(root, s, dict(kind="code", reason=data["reason"]), source="scope")
+    log(s, "repair", "scope", kind, data["reason"], key)
+
+
+def record(root, s, data):
+    event = data["event"]
+    stage = s["stage"]
+    if event == "change":
+        change(root, s, data)
+        return
+    if event == "repair":
+        repair(root, s, data)
+        return
+    require(s["status"] == "active" and not s["pending_decision"], "paused, finished or awaiting a decision")
+    if event == "blocked":
+        require(stage != "running", "reconcile runs first")
+        finish(s, data["reason"])
+    elif event == "survey" and stage == "survey" and s["target"] == "survey":
+        s["artifacts"]["survey"] = artifact(root, data["report"])
+        finish(s, "已按要求交付调查报告。")
+    elif event == "pool" and stage == "survey" and s["target"] != "survey":
+        register_pool(root, s, data)
+    elif event == "fallback" and stage == "investigate":
+        import idea_run
+        folder = local(root, s["idea_dir"])
+        current = idea_run.apply(folder, "status", {})["candidates"].get(s["selected_idea"], {})
+        if current.get("action") not in ("retire", "park"):
+            idea_run.apply(folder, "decide", dict(candidate_id=s["selected_idea"], action="park",
+                           reason=data["reason"], restart="new evidence or explicit reselection"))
+        if s["backup_ideas"]:
+            choice = s["backup_ideas"].pop(0)
+            log(s, "G1", "backup", choice, data["reason"])
+            s["selected_idea"] = choice
+        elif "G1" in s["human_gates"]:
+            s["stage"] = "survey"
+        else:
+            finish(s, data["reason"])
+    elif event == "eligible" and stage == "investigate":
+        s["artifacts"]["idea_report"] = artifact(root, data["report"])
+        verify_idea(root, s)
+        s["stage"] = "plan"
+    elif event == "plan" and stage == "plan":
+        register_plan(root, s, data)
+    elif event == "implementation" and stage == "implement":
+        check_action(s, "implement")
+        if not s["trial_allowed"] or s["target"] == "implementation":
+            finish(s, "实验代码已交付，尚未启动试跑。")
+        else:
+            s["stage"] = "trial"
+    elif event == "batch":
+        batch_event(root, s, data)
+    elif event == "trial" and stage == "verify":
+        review_trial(root, s, data)
+    elif event == "analysis" and stage == "audit":
+        analyze(root, s, data)
+    elif event == "draft" and stage == "write":
+        finish_draft(root, s, data)
+        finish(s, "已交付本地稿件和证据链接，未向外部发布。")
+    else:
+        raise ValueError(f"event {event} not allowed at {stage}")
+
+
+def status(s):
+    pending = s["pending_decision"]
+    next_action = NEXT[s["stage"]]
+    if s["stage"] == "write" and s["paper"] == "thesis":
+        next_action = "thesis-pipeline: chapter evidence and revision guidance"
+    if pending:
+        next_action = "wait for " + pending["gate"]
+    if s["status"] in ("paused", "stopped"):
+        next_action = s["status"]
+    out = {k: s[k] for k in ("project_id", "revision", "goal", "target", "round", "human_gates", "stage",
+           "status", "scope", "pending_decision", "selected_idea", "backup_ideas", "artifacts", "checks",
+           "reason", "summary", "warnings", "writable", "impact", "impact_locations", "previous_draft",
+           "recommendation", "limitations", "idea_dir", "plan", "attempts") if k in s}
+    out.update(next=next_action, budget=dict(s["budget"], remaining=remaining(s)), recent=s["decisions"][-3:])
+    if s["batches"] and s["batches"][-1]["round"] == s["round"]:
+        b = s["batches"][-1]
+        out["batch"] = dict(id=b["id"], status=b["status"], kind=b["kind"], cost=b["cost"],
+                            jobs=[{k: j[k] for k in ("id", "card_id", "seed", "status", "metrics", "manifest",
+                                                    "runtime", "reason") if k in j} for j in b["jobs"]])
+        if any(j.get("runtime") in ("unknown", "orphaned", "interrupted") for j in b["jobs"]):
+            out["next"] = "launch uncertain; preserve reservations and reconcile, never resubmit"
+    return out
+
+
+def budget_text(amount):
+    parts = [f"{amount['wall_seconds']:,.2f} 秒"]
+    if amount["gpu_seconds"]:
+        parts.append(f"{amount['gpu_seconds'] / 3600:.4g} GPU 小时")
+    if amount["api_cost"]:
+        parts.append(f"API 费用 {amount['api_cost']:.6g}")
+    return "，".join(parts)
+
+
+def report(root, s):
+    out = status(s)
+    labels = {"idea_report": "选题依据", "contract": "论文合同", "inventory": "可用资源", "ledger": "论断账本",
+              "audit": "结果审计", "ms_ledger": "稿件审计", "links": "论断映射", "draft": "本地交付稿",
+              "visual_links": "图表来源", "survey": "调查报告"}
+    actions = {"write": "写作", "supplement": "补实验", "report": "交分析报告", "improve": "修订方案"}
+    summary = s.get("summary") or s.get("reason") or out["next"]
+    lines = ["# 科研进展与交接", "", s["goal"], "",
+             f"第 {s['round']} 轮 · {s['selected_idea'] or '未指定方向'} · [决定记录](../../PIPELINE.md)",
+             "", "## 本轮结论", "", summary, "", "## 成果与证据", ""]
+    for k, ref in s["artifacts"].items():
+        lines.append(f"- [{labels.get(k, k)}](../../{ref['path']})")
+    if s.get("plan"):
+        lines.append(f"- [实验计划](../../{s['plan']})")
+    claims = {}
+    if s.get("writable"):
+        claims = {r["claim_id"]: r for r in rows(verify(root, s["artifacts"]["ledger"]))}
+    for cid, item in s.get("writable", {}).items():
+        row = claims[cid]
+        label = "仅限" if item["restricted"] else "支持"
+        lines.append(f"- {cid} {label} {item['wording']} · [{row['value']}](../../{item['pointer']})"
+                     f" · {row['n_seeds']} 个种子" + (f" · {row['supports']}" if row["supports"] else ""))
+    for row in s.get("findings", []):
+        if row["claim_id"] not in s.get("writable", {}):
+            lines.append(f"- {row['claim_id']} 暂不可写。{row['reason'] or '审计证据不足'}")
+    if s.get("limitations"):
+        lines += ["", "## 反证、局限与缺口", "", *s["limitations"]]
+    if s.get("impact_locations"):
+        lines += ["", "## 更正影响", "", *s["impact_locations"]]
+    lines += ["", "## 实验覆盖与预算", ""]
+    kinds = {"trial": "冒烟与先导", "smoke": "冒烟", "pilot": "先导", "full": "正式", "supplement": "补充"}
+    for b in s["batches"]:
+        if b["round"] != s["round"]:
+            continue
+        failures = [j["id"] + " " + j.get("reason", j["status"]) for j in b["jobs"] if j["status"] != "success"]
+        started = sum("started" in j for j in b["jobs"])
+        lines.append(f"- [{b['id']}](../../runs/_batches/{b['id']}/) · {kinds[b['kind']]} · 计划 {len(b['jobs'])}，"
+                     f"启动 {started}，成功 {len(b['jobs']) - len(failures)}")
+        lines.extend(f"  - {failure}" for failure in failures)
+    lines += ["", "| 额度 | 已消耗 | 已预留 | 剩余 |", "| --- | --- | --- | --- |",
+              "| " + " | ".join(budget_text(v) for v in (s["budget"]["limits"], s["budget"]["consumed"],
+                                                         s["budget"]["reserved"], remaining(s))) + " |",
+              "", "## 后续与恢复条件", "", s.get("reason") or out["next"], *s.get("warnings", [])]
+    if s.get("recommendation") and s["stage"] == "conclude" and s["pending_decision"]:
+        rec = s["recommendation"]
+        lines.append(f"- 建议{actions[rec['choice']]}。{rec['reason']}")
+        preview = s["pending_decision"]["preview"]
+        if preview.get("batch"):
+            batch = preview["batch"]
+            lines.append(f"- {preview['gap_detail']['missing']}。{preview['gap_detail']['changes_if']}。"
+                         f"{batch['id']} 共 {len(batch['jobs'])} 项，成本上限 {budget_text(batch['cost'])}。")
+    atomic(local(root, REPORT), "\n".join(lines) + "\n")
+
+
+def control(root, s, cmd, data):
+    require(s["status"] != "stopped", "stopped project cannot restart")
+    require(s["status"] != "finished" or cmd != "pause", "finished project cannot pause")
+    if cmd == "resume":
+        if s["status"] == "paused":
+            s["status"] = "active"
+        runs.reconcile(root, s)
+        if "ledger" in s["artifacts"] and s["stage"] in ("write", "conclude", "done"):
+            try:
+                verify_evidence(root, s)
+            except (ValueError, OSError, KeyError, TypeError) as exc:
+                change(root, s, dict(kind="result", reason=f"evidence changed: {exc}"), source="system")
+                report(root, s)
+                return
+        if s.get("grant"):
+            b = runs.active(root, s, s["batches"][-1]["id"])
+            if b["gpu"]:
+                local(root, f"runs/_batches/{b['id']}/PAUSE").unlink(missing_ok=True)
+        return
+    s["status"] = "paused" if cmd == "pause" else "stopped"
+    if cmd == "stop":
+        s["pending_decision"] = None
+    if s.get("grant"):
+        b = s["batches"][-1]
+        folder = local(root, "runs/_batches/" + b["id"])
+        if cmd == "pause" and b["gpu"]:
+            (folder / "PAUSE").touch()
+        if cmd == "stop":
+            (folder / "STOP").touch()
+            runs.cancel_pending(s, b)
+            if data.get("cancel") is True:
+                (folder / "CANCEL").touch()
+                for j in b["jobs"]:
+                    marker = local(root, f"runs/_runtime/{j['id']}/CANCEL")
+                    if j["status"] == "started" and marker.parent.exists():
+                        marker.touch()
+            if b["status"] == "approved":
+                b["status"] = "withdrawn"
+                s["grant"] = None
+            runs.reconcile(root, s)
+    log(s, "control", "human", cmd, data.get("reason", cmd))
+
+
+def answer_key(data):
+    return digest({k: v for k, v in data.items() if k != "revision"})
+
+
+def inspect_project(root, problem=None):
+    names = ["PIPELINE.md", "idea-state.json", "ideas/idea-state.json", "docs/ideas/idea-state.json",
+             "PAPER_CONTRACT.md", "experiment_cards.json", "claim-ledger.csv", "paper.md", "paper.tex", "runs"]
+    return dict(status="recovery_required" if problem else "unmanaged",
+                next="verify provenance before import" if not problem else
+                     "inspect artifacts and reconcile existing work; do not dispatch or overwrite state",
+                reason=problem, found=[p for p in names if (root / p).exists()])
+
+
+def apply(root, cmd, data=None, batch=None):
+    root = Path(root).resolve()
+    data = {} if data is None else data
+    require(isinstance(data, dict), "expected JSON object")
+    safe_input(data)
+    require(find_project(root) in (None, root), "use the managed project root")
+    if cmd == "dispatch":
+        runs.dispatch(root, batch, data.get("revision"))
+        return status(load(root))
+    if cmd in ("status", "report", "check"):
+        if not (root / STATE).exists():
+            require(cmd == "status", "no managed state")
+            return inspect_project(root, "missing state" if (root / ".researchbox").exists() else None)
+        try:
+            s = load(root)
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            if cmd == "status":
+                return inspect_project(root, str(exc))
+            raise
+        if cmd == "check":
+            check_action(s, data["action"])
+            if data["action"] in ("dispatch", *runs.TRIAL, *runs.FORMAL):
+                runs.active(root, s, s["batches"][-1]["id"])
+            if data["action"] in ("implement", "worktree", "setup", "repair"):
+                verify(root, s["artifacts"]["inventory"])
+                runs.projected(root, s)
+                if s.get("idea_dir"):
+                    verify_idea(root, s)
+            if data["action"] == "write":
+                check_writing(root, s)
+        elif cmd == "report":
+            report(root, s)
+        return status(s)
+    with locked(root, None if cmd == "decide" else data.get("revision"), create=cmd == "init") as s:
+        if cmd == "init":
+            initialize(root, s, data)
+        elif cmd == "record":
+            record(root, s, data)
+        elif cmd == "decide":
+            if not any(d.get("answer") == answer_key(data) for d in s["decisions"]):
+                require(s["status"] == "active", "project inactive")
+                require(data.get("revision", s["revision"]) == s["revision"], "stale workflow revision")
+                decide(root, s, data)
+        elif cmd in ("pause", "resume", "stop"):
+            control(root, s, cmd, data)
+        else:
+            raise ValueError("unknown operation")
+    if s["status"] in ("finished", "stopped") or s["stage"] in ("conclude", "write"):
+        report(root, s)
+    return status(s)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cmd", choices=["init", "status", "check", "record", "decide", "dispatch",
+                                        "pause", "stop", "resume", "report", "_run"])
+    parser.add_argument("--project", type=Path, required=True)
+    parser.add_argument("--batch")
+    parser.add_argument("--run-id")
+    parser.add_argument("--revision", type=int)
+    parser.add_argument("--cancel", action="store_true")
+    args = parser.parse_args()
+    try:
+        if args.cmd == "_run":
+            return 0 if runs.worker(args.project.resolve(), args.batch, args.run_id) else 1
+        data = json.load(sys.stdin) if args.cmd in ("init", "record", "decide", "check") else {}
+        if args.revision is not None:
+            data["revision"] = args.revision
+        if args.cancel:
+            require(args.cmd == "stop", "cancel applies only to stop")
+            data["cancel"] = True
+        result = apply(args.project, args.cmd, data, args.batch)
+        print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
+        return 0
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, RuntimeError, ImportError,
+            csv.Error, OverflowError) as exc:
+        print(json.dumps({"error": str(exc), "next": "inspect status and artifacts; do not replay unknown runs"},
+                         ensure_ascii=False), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

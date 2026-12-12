@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import math
+import shlex
 import json
 import re
 import subprocess
@@ -267,6 +269,7 @@ def decide_outcome(
     timeout: int,
     execution: Dict[str, Any],
     progress: Dict[str, Any],
+    max_steps: int = 0,
 ) -> Dict[str, Any]:
     combined_text = combine_logs([execution.get("stdout", ""), execution.get("stderr", "")])
     last_step = progress.get("last_step")
@@ -326,6 +329,16 @@ def decide_outcome(
         }
 
     if execution.get("returncode") == 0:
+        metrics = progress["observed_metrics"]
+        over = max_steps and any(int(m[1]) > max_steps for m in STEP_RE.finditer(combined_text))
+        invalid = (not metrics or not all(math.isfinite(v) for v in metrics.values())
+                   or re.search(r"(?i)\b(?:nan|inf|infinity)\b", combined_text))
+        if over or (run_mode in ("short_run_verification", "resume") and (completed_steps <= 0 or invalid)):
+            return dict(status="partial", documented_command_status="partial",
+                        main_blocker="Step limit exceeded." if over else "Need positive steps and finite metrics.",
+                        stop_reason="step_limit_exceeded" if over else "insufficient_progress",
+                        completed_steps=completed_steps, best_checkpoint=best_checkpoint,
+                        best_metric=None, execution_log=[combined_text], monitoring_scope="process_completion")
         stop_reason = "completed"
         if run_mode == "startup_verification":
             stop_reason = "startup_verified"
@@ -379,6 +392,8 @@ def main() -> int:
     parser.add_argument("--checkpoint-source", default="none")
     parser.add_argument("--resume-from", default="")
     parser.add_argument("--max-steps", type=int, default=0)
+    parser.add_argument("--metric-file", help="Expected new JSON with finite training metrics, relative to the repo.")
+    parser.add_argument("--require-metric", action="append", default=[], help="Required scalar metric, repeatable.")
     parser.add_argument(
         "--shell-mode",
         choices=["direct", "native"],
@@ -403,6 +418,30 @@ def main() -> int:
         parser.error("--timeout must be greater than zero")
 
     repo = Path(args.repo).resolve()
+    metric_path = repo / args.metric_file if args.metric_file else None
+    paths = (Path.cwd(), repo, args.runtime_root, metric_path)
+    if any((base / ".researchbox").exists() for item in paths if item
+           for base in (Path(item).resolve(), *Path(item).resolve().parents)):
+        raise SystemExit("Managed project: use experiment-pipeline workflow.py status / dispatch")
+    if metric_path and (not metric_path.resolve().is_relative_to(repo) or metric_path.exists()):
+        parser.error("use a new metric file in the repository")
+    if args.max_steps < 0:
+        parser.error("max-steps must be non-negative")
+    tokens = shlex.split(args.command)
+
+    def options(names):
+        return [part.split("=", 1)[1] if "=" in part else (tokens + [""])[i + 1]
+                for i, part in enumerate(tokens) if part.split("=", 1)[0] in names]
+
+    if args.max_steps and options({"--max-steps", "--max_steps"}) != [str(args.max_steps)]:
+        parser.error("the actual command must set the same --max-steps or --max_steps")
+    if args.run_mode == "resume" and not args.resume_from:
+        parser.error("resume requires --resume-from")
+    if args.resume_from:
+        paths = options({"--resume-from", "--resume_from", "--resume_from_checkpoint", "--resume-from-checkpoint"})
+        checkpoint = (repo / args.resume_from).resolve()
+        if len(paths) != 1 or not checkpoint.exists() or (repo / paths[0]).resolve() != checkpoint:
+            parser.error("the actual command must resume from the specified existing checkpoint")
     runtime_root = Path(args.runtime_root).resolve() if args.runtime_root else None
     try:
         model_adapter = load_model_profile(Path(args.model_profile_json) if args.model_profile_json else None)
@@ -421,6 +460,23 @@ def main() -> int:
         not args.no_gpu_monitor,
     )
     progress = parse_progress(combine_logs([execution.get("stdout", ""), execution.get("stderr", "")]))
+    missing = None
+    if metric_path:
+        try:
+            if metric_path.resolve() != metric_path:
+                raise ValueError("unexpected metric path")
+            values = json.loads(metric_path.read_text(encoding="utf-8"))
+            if not isinstance(values, dict):
+                raise ValueError("expected metric object")
+            names = args.require_metric or [k for k in values if METRIC_NAME_RE.fullmatch(k)]
+            if not names or any(type(values.get(k)) not in (int, float) or not math.isfinite(values[k]) for k in names):
+                raise ValueError("missing or non-finite metric")
+            progress["observed_metrics"].update({k: values[k] for k in names})
+            progress["best_metric"] = {"name": names[0], "value": values[names[0]]}
+        except (OSError, ValueError, OverflowError) as exc:
+            missing = str(exc)
+    elif not set(args.require_metric) <= progress["observed_metrics"].keys():
+        missing = "Required metric missing from training log."
     outcome = decide_outcome(
         command=args.command,
         run_mode=args.run_mode,
@@ -428,8 +484,12 @@ def main() -> int:
         timeout=args.timeout,
         execution=execution,
         progress=progress,
+        max_steps=args.max_steps,
     )
 
+    if missing and execution.get("returncode") == 0 and not execution.get("timed_out") and not execution.get("cancelled"):
+        outcome.update(status="partial", documented_command_status="partial", main_blocker=missing,
+                       stop_reason="invalid_metrics", best_metric=None)
     payload = {
         "lane": args.lane,
         "run_mode": args.run_mode,

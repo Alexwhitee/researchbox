@@ -87,6 +87,8 @@ PYTHONPATH=<本技能目录> python -m scripts.agent_search "<query>" --year-min
 
 适合多条查询、要留痕的场景（5–25 条查询）。
 
+为 `research-idea` 定位时，把跨分支查询与种子追踪分开留痕。先核实 DOI 或 OpenAlex ID，默认最多三篇种子。用 `python -m scripts.openalex_helper --json-envelope citation-network W123 --refs-limit 30 --cited-by-limit 50` 逐篇向前、向后追踪一层。保留原始信封，交给选题工作目录。meta.coverage 分别记录 references 与 cited_by 的总数、返回数、限额和异常。failed、partial、skipped 或达到限额时不能推断文献不存在。聚合去重时只把 data 中的两组记录传给原合并流程。近邻核验使用下方文献池的 record_id 和 query_matches。单次定向补证可额外指定 `--min-queries 1 --max-queries 3`，另存新目录。
+
 ```bash
 python scripts/pool/search_runner.py run --topic "<主题>" --query-file queries.json --output-dir bundle/
 python scripts/pool/search_runner.py validate --bundle bundle/

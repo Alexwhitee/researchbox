@@ -33,4 +33,4 @@ cards:
       minimum_required_checks: ["<validity check>"]
       acceptance_condition: "<supporting result observed, checks passing>"
       rejection_condition: "<falsifying result observed, confounders resolved>"
-    approval: {approved_by: null, approved_at: null}   # fill both before status becomes approved
+    approval: {approved_by: null, approved_at: null}   # managed runs bind approval in the execution snapshot

@@ -366,6 +366,10 @@ def main() -> int:
         else:
             command.add_argument("--job-id", default="", help="Expected job identity from the start receipt; rejects a replaced output directory.")
     args = parser.parse_args()
+    paths = (Path.cwd(), getattr(args, "repo", None), args.output_dir)
+    if args.action in ("start", "_work") and any((base / ".researchbox").exists() for item in paths if item
+           for base in (Path(item).resolve(), *Path(item).resolve().parents)):
+        raise SystemExit("Managed project: use experiment-pipeline workflow.py status / dispatch")
     try:
         if args.action == "start":
             payload = start(make_request(args))

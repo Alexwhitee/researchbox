@@ -1,5 +1,13 @@
 # train-run
 
+Use this standalone procedure outside managed projects. Managed projects go through
+`experiment-pipeline` with bounded trial and formal cards. A short run needs positive steps and
+finite metrics. The real command must carry the requested step cap and resume checkpoint.
+Startup success alone cannot qualify a trial.
+Use `--metric-file <new.json>` to require a new metrics artifact inside the repository.
+Repeat `--require-metric loss` or another metric name for the scalars the check needs.
+Without a file, required metrics must appear in this run's log.
+
 > Merged skill. This file was the `SKILL.md` of `train-run` before it was merged into `experiment-run`.
 > Paths such as scripts/, references/ and assets/ are relative to the `experiment-run` skill root.
 > Original trigger: Conservative execution of a selected training command with bounded evidence: startup verification, short-run verification, full kickoff or resume, recording command, config, seed, log, checkpoint, status and metric evidence to train_outputs/. Use when the user wants to start, smoke-test or resume a training run of a deep learning repository, says 跑训练, 启动训练, 先试跑一下, 断点续训, or when paper-reproduction reaches a training target.

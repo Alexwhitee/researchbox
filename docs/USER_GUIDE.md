@@ -2,6 +2,38 @@
 
 ResearchBox 是给 Codex 和 Claude Code 用的科研技能集合。每个 skill 把一项任务的输入、步骤、交付物和核验规则写进 `SKILL.md`，并在需要时调用同目录的脚本、参考文档和模板。适合从实验记录、论文或草稿开始工作的学生和研究者。
 
+## 推进完整课题 {#continuous}
+
+在课题目录里说“用 experiment-pipeline 帮我把这个课题从调查做到结果分析，只用已提供的数据，本地 CPU 最多两小时”。如果只要单项交付物，直接指定即可。
+
+| 你希望参与的决定 | 启动时怎么说 |
+|---|---|
+| 选题 G1 和正式实验 G3 | 直接要求推进完整课题，默认只在这两处停 |
+| 四处全开 | 四个关键节点都问我，写代码前核对资源，分析后让我决定写、补还是改 |
+| 自定义 | 全自动，但正式实验前问我 |
+| 不等待人工决定 | 全自动做完，限本地 CPU 两小时，不联网、不付费 |
+
+G1 可以只选方向，也可一并批准列明的试跑上限。没有运行额度时不会自行试跑。工程冒烟和先导判断分别通过才进入 G3。G4 的补跑清单和成本已明确批准且旧检查仍有效时，直接按原范围执行。修改数据、命令、版本或成本后重新核对。
+
+全自动先遵守指定终点。证据充分时优先写本地英文技术初稿，学位论文交论证和修订材料。有明确且能改变判断的缺口时才在预算内补实验，默认不改方法。其他情况交分析报告。用户可以说“暂停后续提交”“取消这个课题已启动的受管作业”或“继续本课题”。继续不会替代未回答的决定。
+
+在 `PIPELINE.md` 查看决定，运行清单核对退出状态、代码快照和原始指标，`claim-ledger.csv` 查看结论范围。进展报告位于 `outputs/experiment-pipeline/handoff.md`。宿主负责继续推进，已派发的独立队列可在会话断开后运行。首版支持本地 Python 实验及授权 Linux 主机上的严格队列，后者仍需真实 GPU 实测。参见[完整演练](walkthrough/CONTINUOUS_RESEARCH.md)。
+
+## 从选题到实验设计 {#idea}
+
+在课题目录里告诉 Agent 你手上有什么、想解决的具体问题和资源上限。以下四种请求可独立使用。
+
+| 使用场景 | 可以直接说 |
+|---|---|
+| 生成 | 用 research-idea 从这两篇 PDF 和失败日志找值得做的方向。只有一张显卡，先给能否决错误想法的最小实验。 |
+| 返修 | 用 research-idea 查新这份草稿。先核对机制最接近的前作，若已覆盖，优先看我的第二个方向，保留初稿。 |
+| 续跑 | 接着上次选题做，算力从两张卡减到一张，只重做受影响的判断。 |
+| 快评 | 用 research-idea 快评这条假设，只列主要风险和下一步。 |
+
+完整调查保留一份 Markdown 报告。优先看最近工作已经证明了什么、剩下的差异是否值得验证，以及哪种结果会让你停止投入。出现证据不足时按报告列出的缺口补材料。换会话后从课题的 `PIPELINE.md` 恢复，保留它指向的工作目录，避免丢失证据和剩余预算。
+
+作者选定通过完整检查的方向后，英文论文由 `tech-paper-template`、学位论文由 `thesis-pipeline` 填论文合同。再让 `experiment-plan` 从 Claims 表生成待审批的 P0 实验卡。快评、自审和先导观察都不会自动授权跑实验。更多细节见[工作记录与续跑](../research/skills/research-idea/references/investigation.md)。
+
 ## 安装与确认 {#install}
 
 准备包含 `scripts/install.py` 的 ResearchBox 工作副本和 Python 3.9 或以上版本。在仓库根目录预览要安装的技能，然后执行与宿主对应的一行。
@@ -14,7 +46,7 @@ python scripts/install.py --agent claude
 
 Codex 目标目录是 `~/.agents/skills`，Claude Code 目标目录是 `~/.claude/skills`。当前会话未发现新技能时，新开会话。安装器会保留已有同名目录。已有同名技能时，先核对来源，再使用 `--skills-dir` 指定独立目录检查新版，或按宿主的管理方式更新。
 
-只做英文论文时可安装 `router`、`research`、`paper`，学位论文则安装 `router`、`research`、`thesis`。涉及图表或汇报时加上 `presentation`。重复指定 `--pack` 可以选择多个包。保留仓库副本用于运行 `contracts/ledger_map.py`。
+推荐 `python scripts/install.py --agent codex --pack router --pack research --pack paper`。仅实验共 18 项，英文组合 32 项，学位论文组合将 `paper` 换成 `thesis` 共 26 项。涉及图表或汇报时加上 `presentation`。实验包内置 `experiment-pipeline/scripts/contracts/ledger_map.py`，安装后可以脱离原仓库运行。
 
 ## 第一次使用 {#first-run}
 

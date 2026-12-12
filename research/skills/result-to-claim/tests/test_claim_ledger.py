@@ -24,6 +24,16 @@ BASE = dict(
 
 
 class LedgerTests(unittest.TestCase):
+    def test_json_metric_path_binds_value_to_key(self):
+        (self.root / "results/main.json").write_text(json.dumps(
+            {"em": {"R": 41.2, "B": 38.7}, "latency_ms": {"setting_A": {"R": 120}}}))
+        for key, value, expected in (("em", "41.2", 0), ("em", "120", 1), ("em.R", "38.7", 1),
+                                     ("em.R", "41.2", 0), ("latency_ms.setting_A.R", "120", 0),
+                                     ("latency_ms.setting_A.R", "120%", 1)):
+            path = self.ledger(dict(evidence_pointer="results/main.json#" + key, value=value))
+            code, out, _ = run("validate", path, "--root", self.root)
+            self.assertEqual(code, expected, out)
+
     def setUp(self):
         self.td = tempfile.TemporaryDirectory()
         self.root = Path(self.td.name)

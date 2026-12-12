@@ -437,6 +437,10 @@ def main(argv=None):
         if name == "run":
             sub.add_argument("--approve", required=True)
     args = parser.parse_args(argv)
+    paths = (Path.cwd(), getattr(args, "repo", None), args.output_dir)
+    if args.mode in ("run", "resume") and any((base / ".researchbox").exists() for item in paths if item
+           for base in (Path(item).resolve(), *Path(item).resolve().parents)):
+        raise SystemExit("Managed project: use experiment-pipeline workflow.py status / dispatch")
     output = args.output_dir.resolve()
     try:
         if args.mode in ("plan", "run"):

@@ -29,6 +29,8 @@ Only when both are true:
 
 ## Core procedure
 
+For a managed project, inspect the repository read-only before G2. Even planning variants can create a worktree. Check `worktree` with `experiment-pipeline` before creating one. Use the managed trial path for execution. Standalone exploration commands below cannot authorize formal work or bypass project scope.
+
 Two loops. Outer: understand the repo, freeze task, dataset, evaluation and budget, preserve the author's ideas, map sources, gate ideas, decide whether the next experiment is worth running. Inner: one bounded candidate change or run, smoke-check, collect evidence, rank against the anchor, stop or return to the outer loop. Stop at explicit blockers, unclear scientific meaning, exhausted budget, a missing anchor or evaluation, or a human checkpoint.
 
 1. Confirm the `current_research` anchor and the explicit exploration authorization; if either is missing, stop and ask.

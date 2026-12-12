@@ -146,7 +146,31 @@ def comparison_errors(report, cid, key, value, root):
     return []
 
 
-def validate(rows, root: Path):
+def json_metric(report, key, value, precise):
+    node = report
+    for part in key.split(".") if key else ():
+        if not isinstance(node, dict) or part not in node:
+            raise ValueError(f"key {key!r} not found")
+        node = node[part]
+    if precise and (not key or type(node) not in (int, float) or not value):
+        raise ValueError("formal evidence needs a scalar metric path and value")
+    if not value:
+        return
+    nums = _json_numbers(node) if isinstance(node, (list, dict)) else [node]
+    pct = value.endswith("%")
+    ratio = bool(re.search(r"(^|[._])(acc(uracy)?|recall|precision|f1|em|auc)([._]|$)", key or "", re.I))
+    if pct and not ratio:
+        raise ValueError("percentage on a non-ratio metric")
+    number = float(value[:-1] if pct else value)
+    candidates = [number / 100] if pct else [number]
+    if not precise and ratio and not pct and 1 < number <= 100:
+        candidates.append(number / 100)  # legacy percentage without a % suffix
+    if not any(type(n) in (float, int) and math.isfinite(n) and math.isclose(n, c, rel_tol=1e-9, abs_tol=1e-12)
+               for n in nums for c in candidates):
+        raise ValueError(f"cited value {value!r} differs from {key!r} (evidence_not_found)")
+
+
+def validate(rows, root: Path, *, precise=False):
     errors: list[str] = []
     warns: list[str] = []
     seen = set()
@@ -192,8 +216,10 @@ def validate(rows, root: Path):
             errors.append(f"{tag}: {etype} evaluation caps the claim; a yes needs a revision that states the proxy scope")
         if ptr:
             path_s, key, _line = split_pointer(ptr)
-            p = (root / path_s)
-            if not p.is_file():
+            p = (root / path_s).resolve()
+            if not p.is_relative_to(root.resolve()):
+                errors.append(f"{tag}: evidence outside the evidence root")
+            elif not p.is_file():
                 errors.append(f"{tag}: evidence_pointer file not found under root: {path_s}")
             else:
                 nums, text = file_numbers(p)
@@ -209,6 +235,15 @@ def validate(rows, root: Path):
                         errors.append(f"{tag}: comparison report is outside the evidence root")
                     else:
                         errors.extend(f"{tag}: {error}" for error in comparison_errors(report, cid, key, value, evidence_root))
+                elif p.suffix.lower() == ".json" and verdict in ("yes", "partial"):
+                    try:
+                        if report is None:
+                            raise ValueError("invalid JSON evidence")
+                        json_metric(report, key, value, precise)
+                    except (ValueError, TypeError, OverflowError) as exc:
+                        errors.append(f"{tag}: {exc}")
+                elif precise and verdict in ("yes", "partial"):
+                    errors.append(f"{tag}: formal evidence needs a JSON metric or a comparison report")
                 else:
                     if key and key not in text:
                         errors.append(f"{tag}: key {key!r} not found in {path_s}")
@@ -259,7 +294,7 @@ def cmd_validate(args) -> int:
     if not rows or missing:
         print(f"error: ledger is empty or lacks columns {sorted(missing)}", file=sys.stderr)
         return 2
-    errors, warns = validate(rows, root)
+    errors, warns = validate(rows, root, precise=args.precise)
     counts: dict[str, int] = {}
     for r in rows:
         counts[(r.get("verdict") or "").strip()] = counts.get((r.get("verdict") or "").strip(), 0) + 1
@@ -289,6 +324,7 @@ def main(argv=None) -> int:
     v.add_argument("ledger")
     v.add_argument("--root", required=True, help="directory the evidence pointers are relative to")
     v.add_argument("--strict", action="store_true")
+    v.add_argument("--precise", action="store_true", help="require exact scalar JSON or comparison metrics")
     v.set_defaults(fn=cmd_validate)
     args = ap.parse_args(argv)
     return args.fn(args)

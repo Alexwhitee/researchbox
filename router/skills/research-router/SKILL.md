@@ -1,11 +1,8 @@
 ---
 name: research-router
 description: >-
-  Thin top-level router for the research skill collection: decides whether a request belongs to the
-  experiment evidence chain, the English paper chain, the Chinese thesis chain or the figure and
-  presentation layer, checks that the two hand-off files (the paper contract and the claim ledger)
-  exist where the next step needs them, and names the one pipeline skill to enter. Use when the user
-  asks 我现在该进哪条链, 科研流程怎么走, 从哪里开始, 实验和论文怎么衔接, or is unsure which research skill applies.
+  Routes research questions and projects to experiments, English papers, Chinese theses or visuals.
+  Use when the user requests 科研流程怎么走、从哪里开始、推进课题、实验和论文怎么衔接 or when the right research skill is unclear.
 metadata:
   stage: workflow
 ---
@@ -38,10 +35,12 @@ metadata:
 
 ## Core procedure
 
+用户明确要求从调查连续推进到实验、分析或初稿时，立即交给 `experiment-pipeline` 连续模式。传递目标、终点、确认节点、预算和禁止项，不再追加启动确认。只问下一步时仍只路由。单项技能遇到受管课题也要遵守课题已有决定。
+
 1. **判断要做什么。** 先看工作区能回答什么：有无论文合同（`PAPER_CONTRACT.md`）、实验卡（`experiment_cards.json`）、论断账本（`claim-ledger.csv`）、`.tex` 工程（英文 venue 模板，还是中文学校模板）、评阅意见或审稿意见。仍不明确，只问一句：“要做的是实验、英文论文、中文学位论文，还是图和汇报？”
 2. **选链**，按下表，只指定一个入口。
 3. **查交接物。**
-   - 写任何一章的**结果**之前：要有通过 `claim_ledger.py validate` 的论断账本。没有，先进实验链；作者明确要越过，照做并记录。背景、方法、综述这类不报告新结果的部分不必等它。
+   - 写任何一章的**结果**之前，须有通过 `claim_ledger.py validate` 的论断账本。缺失时先进实验链。背景、方法、综述这类不报告新结果的部分不必等它。
    - 规划实验之前：要有论文合同的论断表（编号 C1、C2）。没有，先去所属写作链的选题或规划阶段产出合同，再回来。
 4. **留痕。** 在 `PIPELINE.md` 追加一行（模板见 `assets/PIPELINE.template.md`）。
 
@@ -75,7 +74,7 @@ metadata:
 
 ## Boundaries
 
-- 只路由，不执行任何阶段，不自动推进；阶段是否完成由作者确认。
+- 总入口只路由。连续推进和作者委托的范围由 `experiment-pipeline` 核实。
 - 不编造数据、引用、结果或审稿意见；模拟评审的分数只是诊断，不是对录用、盲审或答辩的预测。
 - 两条写作链互不路由；英文论文走 `paper-pipeline`，中文学位论文走 `thesis-pipeline`。
 - 不判定论断是否成立：那是实验链里 `result-to-claim` 与作者的事。

@@ -213,9 +213,11 @@ section below.
 
 ### Step 8: Final verdict
 
-Issue one of three verdicts:
+Use the following verdicts for prioritizing further investigation. A quick
+rating cannot grant claim eligibility, replace a full novelty check or approve
+an experiment card.
 
-- **Strong Accept**: execute now. Two or more dimensions at 8+, no
+- **Strong Accept**: prioritize full investigation. Two or more dimensions at 8+, no
   fatal flaws, capability match green, lifecycle fit.
 - **Accept with Revisions**: pivot the scope per recommendations
   before starting. Some dimensions weak, fixable flaws, or lifecycle

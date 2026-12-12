@@ -176,13 +176,18 @@ def validate_manifest(manifest):
     if not isinstance(env, str) or not SAFE_ENV_RE.match(env):
         errors.append(f"conda env name {env!r} has characters outside [A-Za-z0-9_./-]")
     gpus = manifest.get("gpus", list(range(8)))
-    if not gpus or not all(isinstance(g, int) and g >= 0 for g in gpus):
+    if not isinstance(gpus, list) or not gpus or not all(type(g) is int and g >= 0 for g in gpus) or len(set(gpus)) != len(gpus):
         errors.append("`gpus` must be a non-empty list of non-negative integers")
     mp = manifest.get("max_parallel", len(gpus) if gpus else 0)
-    if not isinstance(mp, int) or mp < 1:
+    if type(mp) is not int or mp < 1:
         errors.append("`max_parallel` must be a positive integer")
-    if manifest.get("strict") and (type(manifest.get("deadline_epoch")) is not int or not manifest.get("stop_file")):
+    if type(manifest.get("strict", False)) is not bool:
+        errors.append("strict must be a boolean")
+    if manifest.get("strict") and (type(manifest.get("deadline_epoch")) is not int
+                                   or not isinstance(manifest.get("stop_file"), str) or not manifest["stop_file"].strip()):
         errors.append("strict queues require an integer deadline_epoch and a stop_file")
+    if "pause_file" in manifest and (not isinstance(manifest["pause_file"], str) or not manifest["pause_file"].strip()):
+        errors.append("pause_file must be a path")
     for p in phases:
         pname = p.get("name")
         jobs = p.get("jobs", [])
@@ -426,6 +431,7 @@ def step(manifest, state, state_file, log_dir):
     max_oom_attempts = manifest.get("oom_retry", {}).get("max_attempts", 3)
     strict = manifest.get("strict", False)
     stopped = strict and (Path(manifest["stop_file"]).exists() or time.time() >= manifest["deadline_epoch"])
+    paused = strict and manifest.get("pause_file") and Path(manifest["pause_file"]).exists()
 
     # 1. poll running jobs
     for job in state["jobs"]:
@@ -448,7 +454,7 @@ def step(manifest, state, state_file, log_dir):
             continue
         if job["status"] != "failed_oom":
             continue
-        if job["attempts"] >= max_oom_attempts:
+        if strict or job["attempts"] >= max_oom_attempts:
             job["status"] = "stuck"
             continue
         if job["completed"]:
@@ -464,7 +470,7 @@ def step(manifest, state, state_file, log_dir):
             if job["status"] == "pending" and (stopped or job["phase"] in blocked_phases):
                 job.update(status="stuck", error="stop/deadline" if stopped else "dependency failed")
     running = [j for j in state["jobs"] if j["status"] == "running"]
-    pending = pending_jobs_in_active_phases(state, manifest)
+    pending = [] if paused else pending_jobs_in_active_phases(state, manifest)
     taken = {j["gpu"] for j in running if j.get("gpu") is not None}
     free = [g for g in free_gpus(allowed_gpus, gpu_free_threshold) if g not in taken]
     slots = min(max_parallel - len(running), len(free), len(pending))
@@ -507,6 +513,18 @@ def run_queue(args, manifest, log_dir):
         fingerprint = sha256(Path(args.manifest).read_bytes()).hexdigest()
         if Path(args.state).exists() and state["meta"].get("manifest_sha256") != fingerprint:
             raise ValueError("strict queue manifest changed")
+        if Path(args.state).exists():
+            frozen = {j["id"]: (p["name"], j["cmd"], j.get("expected_output"))
+                      for p in manifest["phases"] for j in p["jobs"]}
+            saved = {j["id"]: (j["phase"], j["cmd"], j["expected_output"]) for j in state["jobs"]}
+            if frozen != saved or len(saved) != len(state["jobs"]):
+                raise ValueError("strict queue state differs from manifest")
+            expected = [(p["name"], _normalize_depends_on(p.get("depends_on"))) for p in manifest["phases"]]
+            if [(p["name"], p["depends_on"]) for p in state["phases"]] != expected:
+                raise ValueError("strict queue dependencies changed")
+            for job in state["jobs"]:
+                if job["status"] == "completed" and strict_job_status(job, log_dir, manifest["cwd"])[0] != "completed":
+                    raise ValueError("completed job lacks matching success receipt")
         state["meta"]["manifest_sha256"] = fingerprint
     assign_jobs_to_phases(manifest, state)
     save_state(state, args.state)
@@ -541,6 +559,10 @@ def main(argv=None):
 
     if args.dry_run:
         return dry_run_report(manifest)
+    paths = (Path.cwd(), args.manifest, args.state, manifest.get("cwd"))
+    if any((base / ".researchbox").exists() for item in paths if item
+           for base in (Path(item).resolve(), *Path(item).resolve().parents)):
+        raise SystemExit("Managed project: use experiment-pipeline workflow.py status / dispatch")
     if not args.state:
         ap.error("--state is required unless --dry-run")
 

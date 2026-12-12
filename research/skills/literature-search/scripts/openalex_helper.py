@@ -933,7 +933,8 @@ def search_in_journal_list(
 
 
 def get_citation_network(
-    openalex_id: str, refs_limit: int = 50, cited_by_limit: int = 100
+    openalex_id: str, refs_limit: int = 50, cited_by_limit: int = 100,
+    *, coverage: Optional[dict] = None,
 ) -> Dict[str, List[UnifiedPaperEntity]]:
     """Bidirectional citation: backward refs + forward cited_by in one call.
 
@@ -947,6 +948,12 @@ def get_citation_network(
     # The raw OA W-ID for forward citation
     bare_id = _strip_oa_prefix(work.get("id")) or openalex_id
 
+    if coverage is None:
+        coverage = {}
+    coverage.update(seed=bare_id, references_total=work.get("referenced_works_count"),
+                    cited_by_total=work.get("cited_by_count"))
+    if isinstance(work.get("referenced_works"), list):
+        coverage["references_total"] = max(coverage["references_total"] or 0, len(work["referenced_works"]))
     refs: List[UnifiedPaperEntity] = []
     cited_by: List[UnifiedPaperEntity] = []
     try:
@@ -972,8 +979,8 @@ def get_citation_network(
                             break
                 except OpenAlexUnavailable:
                     raise
-                except Exception:
-                    refs = []
+                except Exception as exc:
+                    coverage['references_error'] = type(exc).__name__
 
         # Forward cited_by
         try:
@@ -991,8 +998,8 @@ def get_citation_network(
                     break
         except OpenAlexUnavailable:
             raise
-        except Exception:
-            cited_by = []
+        except Exception as exc:
+            coverage['cited_by_error'] = type(exc).__name__
     except OpenAlexUnavailable as exc:
         # The seed itself resolved, so its DOI lets the fallback redo the network.
         exc.partial = {
@@ -1332,7 +1339,8 @@ def _run_command(args):
         count = len(results)
     elif args.cmd == "citation-network":
         result = get_citation_network(
-            args.openalex_id, refs_limit=args.refs_limit, cited_by_limit=args.cited_by_limit
+            args.openalex_id, refs_limit=args.refs_limit, cited_by_limit=args.cited_by_limit,
+            coverage=args.coverage,
         )
         payload = {
             "references": _entity_list_to_json(result["references"]),
@@ -1454,6 +1462,7 @@ def _main_cli() -> None:
     p_presets = sub.add_parser("presets", help="List available journal presets")
 
     args = parser.parse_args()
+    args.coverage = {}
     # No end year given → this year, for every retrieval entry point and so also
     # for the fallback source, which reads its arguments from here.
     if args.cmd in _CAPPED_COMMANDS and getattr(args, "year_max", None) is None:
@@ -1488,6 +1497,29 @@ def _main_cli() -> None:
         envelope = _wrap_envelope(
             payload, command=args.cmd, count=count, fallback=fallback_meta, ok=served
         )
+        if args.cmd == "citation-network":
+            meta = envelope["meta"]
+            meta["seed"] = args.coverage.get("seed", args.openalex_id)
+            meta["checked_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+            meta["coverage"] = {}
+            for key, limit in (("references", args.refs_limit), ("cited_by", args.cited_by_limit)):
+                total = args.coverage.get(key + "_total")
+                count = len(payload[key])
+                failure = args.coverage.get(key + "_error") or (fallback_meta or {}).get("reason")
+                if failure:
+                    status = "partial" if count else "failed"
+                elif limit <= 0:
+                    status = "skipped"
+                elif total is not None and count < min(total, limit):
+                    status = "partial"
+                elif total is not None and total > limit:
+                    status = "truncated"
+                elif total is None and count == limit:
+                    status = "limit_reached"
+                else:
+                    status = "success" if count else "empty"
+                meta["coverage"][key] = dict(status=status, returned=count, total=total,
+                                              limit=limit, error=failure)
         json.dump(envelope, sys.stdout, default=str, indent=2)
     else:
         # Default path: byte-for-byte identical to pre-v2.2 output.

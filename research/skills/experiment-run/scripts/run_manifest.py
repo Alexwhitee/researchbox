@@ -32,12 +32,12 @@ import argparse
 import hashlib
 import re
 import shlex
+import time
 import threading
 import importlib.metadata
 import json
 import os
 import platform
-import re
 import shutil
 import subprocess
 import sys
@@ -155,8 +155,14 @@ def check_card(card):
     for key in ("experiment_id", "card_revision"):
         if key not in card:
             problems.append(f"card lacks `{key}`")
-    if not (card.get("approved") is True or card.get("card_status") == "approved" or card.get("status") == "approved"):
+    flags = [card[key] == "approved" for key in ("card_status", "status") if key in card]
+    if "approved" in card:
+        flags.append(card["approved"] is True)
+    if not flags or not all(flags):
         problems.append("card is not approved (set approved: true only after the author or orchestrator approved it)")
+    if card.get("paper_evidence_eligible") and (card.get("evidence_label") == "PRELIMINARY_NON_PAPER"
+                                               or card.get("mode") in ("debug", "cheap_evaluation", "diagnostic")):
+        problems.append("preliminary evidence cannot be formal")
     return problems
 
 
@@ -180,8 +186,10 @@ def run_managed(args, command, run_id):
     watcher = threading.Thread(target=relay_stop, daemon=True)
     watcher.start()
     try:
-        result = run_persistent_command(repo=Path.cwd(), command=shlex.join(command),
+        result = run_persistent_command(repo=getattr(args, "frozen_root", Path.cwd()), command=shlex.join(command),
                                         timeout=args.timeout_seconds, runtime_root=runtime_root,
+                                        child_env=getattr(args, "child_env", None),
+                                        managed_snapshot=hasattr(args, "frozen_root"),
                                         run_id=run_id)
     finally:
         finished.set()
@@ -193,11 +201,13 @@ def run_managed(args, command, run_id):
     return output, exit_code if type(exit_code) is int else 1, status == "timed_out"
 
 
-def do_run(args):
+def do_run(args, frozen=None):
     command = args.command[1:] if args.command and args.command[0] == "--" else args.command
     if not command:
         raise RunError("a command is required after --")
     card = load_card(args.card)
+    if card.get("workflow") and not frozen:
+        raise RunError("managed execution card requires workflow dispatch")
     problems = check_card(card)
     if problems:
         raise RunError("refusing to run: " + "; ".join(problems))
@@ -210,9 +220,21 @@ def do_run(args):
         raise RunError("invalid managed experiment ID")
     run_dir = Path(args.run_root) / exp_id / run_id
     run_dir.mkdir(parents=True, exist_ok=False)
+    if frozen:
+        args.frozen_root = Path(frozen["path"]).resolve()
+        if tree_sha256(args.frozen_root) != frozen["sha256"]:
+            raise RunError("source snapshot changed")
+        args.child_env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1")
+        args.child_env.pop("PYTHONPATH", None)
+        if not card["workflow"]["gpu"]:
+            args.child_env["CUDA_VISIBLE_DEVICES"] = ""
+        args.card = str(run_dir / "execution_card.json")
+        Path(args.card).write_bytes(card_bytes)
     log_path = run_dir / "run.log"
 
+    existing = {p: Path(p).stat() for p in args.metric_file if Path(p).is_file()}
     started = now_iso()
+    timer = time.monotonic()
     try:
         if args.runtime_root:
             output, exit_code, timed_out = run_managed(args, command, run_id)
@@ -227,6 +249,7 @@ def do_run(args):
     except OSError as e:
         output, exit_code, timed_out = f"[could not start command: {e}]\n", 127, False
     ended = now_iso()
+    duration = time.monotonic() - timer
     log_path.write_text(output, encoding="utf-8")
     env_path = run_dir / "environment.json"
     env_path.write_text(json.dumps(environment_snapshot(), indent=2, ensure_ascii=False), encoding="utf-8")
@@ -236,6 +259,13 @@ def do_run(args):
     for kind, paths in (("metrics", args.metric_file), ("artifact", args.artifact)):
         for p in paths:
             try:
+                if kind == "metrics" and Path(p).is_file():
+                    stat = Path(p).stat()
+                    if not stat.st_size or (p in existing and
+                            (stat.st_ino, stat.st_mtime_ns, stat.st_size) ==
+                            (existing[p].st_ino, existing[p].st_mtime_ns, existing[p].st_size)):
+                        missing.append(f"empty_or_stale_metrics: {p}")
+                        continue
                 artifacts.append(artifact_entry(p, kind))
             except RunError as e:
                 missing.append(f"declared_{kind}_not_found: {p}")
@@ -243,7 +273,11 @@ def do_run(args):
 
     code_identity = git_identity(args.code_dir, args.config_dir)
     code_identity["command_sha256"] = hashlib.sha256(json.dumps(command, ensure_ascii=False).encode("utf-8")).hexdigest()
-    if code_identity["commit"] is None:
+    if frozen:
+        code_identity.update(snapshot=frozen, src_tree_sha256=tree_sha256(args.frozen_root))
+        if code_identity["src_tree_sha256"] != frozen["sha256"]:
+            missing.append("source snapshot changed during execution")
+    elif code_identity["commit"] is None:
         missing.append("git_commit (not a git checkout)")
     elif code_identity["tracked_source_dirty"]:
         missing.append("clean_source (tracked code or config has uncommitted changes)")
@@ -255,7 +289,8 @@ def do_run(args):
         missing.append("raw_metrics_artifact")
 
     manifest = {
-        "schema_version": SCHEMA_VERSION, "run_id": run_id, "experiment_id": exp_id,
+        "schema_version": "1.1" if frozen else SCHEMA_VERSION, "run_id": run_id, "experiment_id": exp_id,
+        "duration_seconds": duration,
         "card_path": Path(args.card).as_posix(), "card_sha256": hashlib.sha256(card_bytes).hexdigest(),
         "command": command, "started_at": started, "ended_at": ended, "exit_code": exit_code, "timed_out": timed_out,
         "log_path": log_path.as_posix(), "environment_path": env_path.as_posix(),
@@ -296,8 +331,8 @@ def validate_manifest(m, check_files=False, base=None):
             errors.append(f"missing field `{key}`")
     if errors:
         return errors
-    if m["schema_version"] != SCHEMA_VERSION:
-        errors.append(f"schema_version must be {SCHEMA_VERSION!r}")
+    if m["schema_version"] not in (SCHEMA_VERSION, "1.1"):
+        errors.append("unsupported schema_version")
     if not (isinstance(m["command"], list) and m["command"] and all(isinstance(c, str) for c in m["command"])):
         errors.append("command must be a non-empty list of strings")
     for key in ("card_sha256", "environment_sha256"):
@@ -311,6 +346,38 @@ def validate_manifest(m, check_files=False, base=None):
         if not isinstance(m[key], dict):
             errors.append(f"{key} must be an object")
     ci = m["code_identity"] if isinstance(m["code_identity"], dict) else {}
+    if m["schema_version"] == "1.1":
+        snap = ci.get("snapshot") or {}
+        if not isinstance(snap, dict) or not snap.get("path") or not HEX64.fullmatch(str(snap.get("sha256"))):
+            errors.append("missing source snapshot")
+        elif m["manifest_completeness"] == "COMPLETE" and ci.get("src_tree_sha256") != snap["sha256"]:
+            errors.append("source differs from frozen snapshot")
+        elif check_files:
+            root = Path(base or ".").resolve()
+            directory = root / snap["path"]
+            if (not directory.resolve().is_relative_to(root) or directory.resolve() != directory
+                    or any(p.is_symlink() for p in directory.rglob("*")) or tree_sha256(directory) != snap["sha256"]):
+                errors.append("snapshot missing or changed")
+            card = root / m["card_path"]
+            if (not card.resolve().is_relative_to(root) or card.resolve() != card
+                    or not card.is_file() or sha256_file(card) != m["card_sha256"]):
+                errors.append("execution card missing or changed")
+            else:
+                try:
+                    frozen = json.loads(card.read_text(encoding="utf-8"))
+                    binding = frozen["workflow"]
+                    if (binding["source"] != snap["sha256"] or binding["run_id"] != m["run_id"]
+                            or frozen["experiment_id"] != m["experiment_id"] or check_card(frozen)
+                            or frozen["card_revision"] != m["configuration_identity"]["card_revision"]):
+                        errors.append("execution card differs from recorded identity")
+                    data = root / binding["data"]["path"]
+                    if (not data.resolve().is_relative_to(root) or data.resolve() != data
+                            or not data.is_file() or sha256_file(data) != binding["data"]["sha256"]):
+                        errors.append("input data missing or changed")
+                except (TypeError, KeyError, ValueError, OSError):
+                    errors.append("invalid execution card binding")
+            if hashlib.sha256(json.dumps(m["command"], ensure_ascii=False).encode()).hexdigest() != ci.get("command_sha256"):
+                errors.append("command changed")
     for key in ("commit", "tracked_source_dirty", "src_tree_sha256", "configs_tree_sha256", "command_sha256"):
         if key not in ci:
             errors.append(f"code_identity lacks `{key}`")
@@ -336,12 +403,15 @@ def validate_manifest(m, check_files=False, base=None):
         base = Path(base or ".")
         for a in arts:
             p = base / a["path"]
-            if not p.is_file():
+            if m["schema_version"] == "1.1" and not p.resolve().is_relative_to(base.resolve()):
+                errors.append("artifact outside project")
+            elif not p.is_file():
                 errors.append(f"artifact file missing on disk: {a['path']}")
             elif sha256_file(p) != a["sha256"]:
                 errors.append(f"artifact changed since the run (hash mismatch): {a['path']}")
         env = base / m["environment_path"]
-        if not env.is_file() or sha256_file(env) != m["environment_sha256"]:
+        if (m["schema_version"] == "1.1" and not env.resolve().is_relative_to(base.resolve())) or (
+                not env.is_file() or sha256_file(env) != m["environment_sha256"]):
             errors.append("environment snapshot missing or changed")
     return errors
 
@@ -385,6 +455,12 @@ def main(argv=None):
     v.add_argument("--base", default=".", help="directory the manifest paths are relative to (default: .)")
     args = ap.parse_args(argv)
     try:
+        paths = (Path.cwd(), *(getattr(args, k, None) for k in
+                 ("card", "code_dir", "run_root", "config_dir", "runtime_root")),
+                 *getattr(args, "metric_file", []), *getattr(args, "artifact", []))
+        if args.cmd == "run" and any((base / ".researchbox").exists() for item in paths if item
+               for base in (Path(item).resolve(), *Path(item).resolve().parents)):
+            raise SystemExit("Managed project: use experiment-pipeline workflow.py status / dispatch")
         return do_run(args) if args.cmd == "run" else do_validate(args)
     except RunError as e:
         print(f"error: {e}", file=sys.stderr)
