@@ -125,15 +125,16 @@ def test_paired_manifest_cannot_change_between_arms(tmp_path, monkeypatch):
     assert any("changed during comparison" in f["detail"] for f in report["findings"])
 
 
-def test_single_verification_reads_data_once_and_rechecks_on_next_call(tmp_path, monkeypatch):
+@pytest.mark.parametrize("count", [1, 4, 16])
+def test_single_verification_reads_data_once_and_rechecks_on_next_call(tmp_path, monkeypatch, count):
     p = Project(tmp_path, mode="auto")
     p.prepare()
     plan = read(tmp_path / "experiment_cards.json")
-    plan["cards"][1]["seed_protocol"] = {"seeds": [0, 1]}
+    plan["cards"][1]["seed_protocol"] = {"seeds": list(range(count))}
     write(tmp_path / "experiment_cards.json", plan)
     p.trial()
     batch = p.spec(2)
-    batch["jobs"] = [dict(batch["jobs"][0], seed=i) for i in (0, 1)]
+    batch["jobs"] = [dict(batch["jobs"][0], seed=i) for i in range(count)]
     p.event("batch", **batch)
     p.execute(2)
     target = p.root / "test.json"
@@ -221,3 +222,27 @@ def test_old_approval_cannot_skip_new_evidence_rules(tmp_path):
     assert p.call()["status"] == "recovery_required"
     assert p.call("resume")["stage"] == "audit"
     assert not p.out["writable"]
+
+
+def test_changed_after_last_access_rejected(tmp_path):
+    from workflow_state import verification_hash
+    path = tmp_path / "input"
+    path.write_text("initial")
+    verify = verification_hash()
+    verify(path)
+    path.write_text("x")
+    with pytest.raises(ValueError, match="during verification"):
+        verify.finish()
+
+
+def test_old_manifest_validator_keeps_file_checks(tmp_path, monkeypatch):
+    from workflow_state import verification_hash
+    calls = []
+
+    def old(result, check_files, base):
+        calls.append((check_files, base))
+        return ["original failure"]
+
+    monkeypatch.setattr(workflow_runs.runner, "validate_manifest", old)
+    assert workflow_runs.manifest_errors(tmp_path, {}, verification_hash()) == ["original failure"]
+    assert calls == [(True, tmp_path)]

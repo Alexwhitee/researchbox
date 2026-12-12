@@ -71,7 +71,7 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def tree_sha256(path):
+def tree_sha256(path, file_hash=sha256_file):
     """Hash of file names and contents under a directory; None if missing or empty."""
     root = Path(path)
     if not root.is_dir():
@@ -83,7 +83,7 @@ def tree_sha256(path):
     for p in files:
         h.update(p.relative_to(root).as_posix().encode("utf-8"))
         h.update(b"\0")
-        h.update(sha256_file(p).encode("ascii"))
+        h.update(file_hash(p).encode("ascii"))
         h.update(b"\0")
     return h.hexdigest()
 
@@ -321,7 +321,7 @@ def do_run(args, frozen=None):
     return 0
 
 
-def validate_manifest(m, check_files=False, base=None):
+def validate_manifest(m, check_files=False, base=None, *, file_hash=sha256_file):
     """Return a list of problems (empty when valid)."""
     errors = []
     if not isinstance(m, dict):
@@ -356,11 +356,11 @@ def validate_manifest(m, check_files=False, base=None):
             root = Path(base or ".").resolve()
             directory = root / snap["path"]
             if (not directory.resolve().is_relative_to(root) or directory.resolve() != directory
-                    or any(p.is_symlink() for p in directory.rglob("*")) or tree_sha256(directory) != snap["sha256"]):
+                    or any(p.is_symlink() for p in directory.rglob("*")) or tree_sha256(directory, file_hash) != snap["sha256"]):
                 errors.append("snapshot missing or changed")
             card = root / m["card_path"]
             if (not card.resolve().is_relative_to(root) or card.resolve() != card
-                    or not card.is_file() or sha256_file(card) != m["card_sha256"]):
+                    or not card.is_file() or file_hash(card) != m["card_sha256"]):
                 errors.append("execution card missing or changed")
             else:
                 try:
@@ -372,7 +372,7 @@ def validate_manifest(m, check_files=False, base=None):
                         errors.append("execution card differs from recorded identity")
                     data = root / binding["data"]["path"]
                     if (not data.resolve().is_relative_to(root) or data.resolve() != data
-                            or not data.is_file() or sha256_file(data) != binding["data"]["sha256"]):
+                            or not data.is_file() or file_hash(data) != binding["data"]["sha256"]):
                         errors.append("input data missing or changed")
                 except (TypeError, KeyError, ValueError, OSError):
                     errors.append("invalid execution card binding")
@@ -407,11 +407,11 @@ def validate_manifest(m, check_files=False, base=None):
                 errors.append("artifact outside project")
             elif not p.is_file():
                 errors.append(f"artifact file missing on disk: {a['path']}")
-            elif sha256_file(p) != a["sha256"]:
+            elif file_hash(p) != a["sha256"]:
                 errors.append(f"artifact changed since the run (hash mismatch): {a['path']}")
         env = base / m["environment_path"]
         if (m["schema_version"] == "1.1" and not env.resolve().is_relative_to(base.resolve())) or (
-                not env.is_file() or sha256_file(env) != m["environment_sha256"]):
+                not env.is_file() or file_hash(env) != m["environment_sha256"]):
             errors.append("environment snapshot missing or changed")
     return errors
 
