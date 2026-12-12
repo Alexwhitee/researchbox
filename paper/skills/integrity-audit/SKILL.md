@@ -55,6 +55,8 @@ See: references/claim-source-alignment.md
 
 ## Core procedure
 
+For managed work, verify each result against the current workflow `status` and its valid `evidence_scope`. Match claim ID, source, metric key, unit, direction and allowed wording. Flag stronger statements, omitted counterevidence, or a stale scope. Require the writing check before resuming a draft.
+
 1. **Scope and inputs.** Ask for: the manuscript source, the sources behind cited
    claims (PDFs or text the author can supply), and for checks 2 and 5 the run
    logs, result tables, configs and repository. State up front which checks the

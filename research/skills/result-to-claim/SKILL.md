@@ -42,6 +42,8 @@ are good. A claim is never rounded up: `partial` stays `partial`.
 
 ## Core procedure
 
+For managed projects, prepare the ledger for the workflow analysis event. Preserve contrary runs and give a narrower revision for partial or proxy evidence. Record the basis and limitations of manual independence checks. Use the resulting live `evidence_scope` to identify the final ceiling for each claim.
+
 For a managed project, run validation with `--precise`. Point at a numeric leaf such as `results/main.json#em.R` or an eligible comparison metric. Verify method, unit and actual seed coverage. Return the ledger and audit to `experiment-pipeline` for one G4 decision across primary claims. The per-claim routing below supplies recommendations only.
 
 1. **Collect results and claims.** The intended claims (from the research proposal, plan or notes), the

@@ -28,7 +28,9 @@ For a thesis defense using a school template, use `defense-pptx`.
 
 ## Routing protocol
 
-For a project progress meeting, accept the research handoff Markdown, its linked raw evidence, the current claim ledger, and the audience and duration. Use the core workflow with a project outline in place of the paper-type fragment. Organize slides around the question, progress, failures, open decisions and next actions. Retain source links and claim IDs in notes. Use the ledger's current wording for established results and label preliminary observations. Apply the same terminology, rendering and final PPTX audit below; when only asked to prepare a handoff, a Markdown report is sufficient.
+For managed projects, refresh workflow `status` and use its valid `evidence_scope` for claim wording, units and scope. Cite claim IDs and source locations in slide notes. Preserve restrictions and conflicting outcomes. Mark blocked observations as provisional and untested statements as questions. Revalidate stale evidence before reuse.
+
+For a project progress meeting, accept the research handoff Markdown, its linked raw evidence, the current claim ledger, and the audience and duration. Use the core workflow with a project outline in place of the paper-type fragment. Organize slides around the question, progress, failures, open decisions and next actions. Retain source links and claim IDs in notes. For unmanaged projects, use the ledger's current wording for established results and label preliminary observations. Apply the same terminology, rendering and final PPTX audit below; when only asked to prepare a handoff, a Markdown report is sufficient.
 
 For an edit to an existing deck, reuse its paper source, narrative, terminology, and assets.
 Change the requested slides and any affected cross-slide references; do not rerun paper intake

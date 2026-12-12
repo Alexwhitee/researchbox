@@ -31,6 +31,8 @@ metadata:
 
 ## Core procedure
 
+受管课题先核对工作流 `status` 中有效的 `evidence_scope`。在答辩页区分正式结论、限缩结论、反例和证据缺口，备注保留论断 ID 与来源。受阻或未验证内容不得写成已证明的结果。范围失效时先重新核验。
+
 1. **确认输入。** 论文（PDF/LaTeX/Markdown 目录）、模板 PPTX、可选旧 PPT、输出路径。
 2. **抽取论文上下文。** `python scripts/extract_thesis_context.py --input <论文目录或文件> --output context.md`，再直接读摘要、引言、方法、实验、结论。用 `\includegraphics` 与题注建立**图片白名单**：只放论文引用的图，或用户明确认可的图；不要从模板或旧 PPT 里沿用看起来相关的图。
 3. **分析模板。** 能用 PowerPoint 时导出模板页 PNG，看封面、目录、导航、章节页、正文卡片、图表页、总结页的样式，记下字体、字号、品牌色、卡片尺寸。

@@ -28,6 +28,8 @@ and nothing more.
 
 ## Hard rules
 
+For a managed project, use the current workflow `check` with `{"action":"write"}` before drafting. Use only its verified `evidence_scope` and `writable` for established results. Keep restricted wording verbatim, retain counterevidence, and link every result to the verified metric, unit and source. Treat blocked findings as limitations and untested claims as questions. Request revalidation if the scope is unavailable or invalid.
+
 These hold for every task this skill performs:
 
 1. Every factual claim has one of three origins: the user's materials, this

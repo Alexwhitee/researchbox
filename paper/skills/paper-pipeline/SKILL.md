@@ -40,6 +40,8 @@ decides when a gate is passed.
 
 ## Core procedure
 
+For managed projects, require a successful workflow `check` with `{"action":"write"}` before drafting. Pass the returned `evidence_scope` and `writable` together. An invalid scope requires re-audit. Keep blocked observations and untested questions out of established findings.
+
 For continuous research, create the Claims table after a verified G1 handoff without drafting results.
 Only enter drafting after `experiment-pipeline` grants writing at G4. Follow the returned claim scope,
 check citations, statistics and manuscript links, and return a local editable draft. Do not request
