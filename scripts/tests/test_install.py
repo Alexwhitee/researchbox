@@ -25,11 +25,31 @@ def test_old_paired_tools_warn_without_overwriting(monkeypatch, tmp_path, capsys
     old = dest / "result-audit/scripts"
     old.mkdir(parents=True)
     (old / "comparison_audit.py").write_text("# previous release")
+    (old / "audit_scan.py").write_text("# legacy scan")
     monkeypatch.setattr("sys.argv", ["install.py", "--pack", "research", "--skills-dir", str(dest)])
     assert install.main() == 0
     warnings = capsys.readouterr().err
     assert "comparison_audit.py" in warnings and "audit_scan.py" in warnings
     assert (old / "comparison_audit.py").read_text() == "# previous release"
+    import subprocess
+    import sys
+    probe = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from test_audit_regressions import paired_project
+from scenario import load
+root = Path("mixed").resolve()
+try:
+    paired_project(root)
+except ValueError as exc:
+    assert "incompatible result-audit" in str(exc), exc
+else:
+    raise AssertionError("approved a pair with retained older tools")
+assert not load(root)["grant"] and not (root / "runs/E0002").exists()
+"""
+    subprocess.run([sys.executable, "-I", "-c", probe, str(dest / "experiment-pipeline/tests")],
+                   cwd=tmp_path, check=True)
 
 
 def test_shared_sync_catches_exploration_runtime_drift(tmp_path):
@@ -46,6 +66,7 @@ def test_shared_sync_catches_exploration_runtime_drift(tmp_path):
     cmd = [sys.executable, "scripts/check_shared_sync.py"]
     subprocess.run(cmd, cwd=tmp_path, check=True)
     copy = tmp_path / "skills/research-explore/scripts/shared/scripts/runtime_runner.py"
+
     def failure(message):
         check = subprocess.run(cmd, cwd=tmp_path, capture_output=True, text=True)
         assert check.returncode == 1 and message in check.stdout

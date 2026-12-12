@@ -202,7 +202,7 @@ def main() -> int:
         print(f"lint: SKILL_ROOT {SKILL_ROOT} does not exist; nothing to lint.")
         return 0
 
-    skill_dirs = [p for p in sorted(SKILL_ROOT.iterdir()) if p.is_dir()]
+    skill_dirs = [p for p in sorted(SKILL_ROOT.iterdir()) if p.is_dir() and p.name != ".pytest_cache"]
     if not skill_dirs:
         print(f"lint: no skills under {SKILL_ROOT}; nothing to lint.")
         return 0
