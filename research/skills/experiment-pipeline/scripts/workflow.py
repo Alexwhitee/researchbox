@@ -12,8 +12,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from workflow_state import (STATE, artifact, atomic, digest, find_project, gates, load, local, locked, log,
                             read, require, safe_input, verify)
 from workflow_policy import (changed_locations, check_action, check_writing, contract, covered, evaluate, finish_draft,
-                             integrity_tool, limits, protocol, remaining, rows, scope_check, validate_trial,
+                             integrity_tool, limits, protocol, remaining, scope_check, validate_trial,
                              verify_evidence, verify_idea)
+from workflow_evidence import evidence_scope
 import workflow_runs as runs
 
 REPORT = "outputs/experiment-pipeline/handoff.md"
@@ -360,6 +361,12 @@ def review_delivery(root, s, *, readonly=False):
         except (ValueError, OSError, KeyError, TypeError) as exc:
             change(root, s, dict(kind="result", reason=f"evidence changed: {exc}"), source="system")
             s["reason"] = f"证据变动，需重新审计。{exc}"
+            code = "changed_input"
+            if "legacy" in str(exc):
+                code = "legacy"
+            elif "incompatible" in str(exc) or "install matching" in str(exc):
+                code = "incompatible"
+            s["evidence_error"] = dict(code=code, detail=str(exc))
             try:
                 verify(root, s["artifacts"]["contract"])
             except (ValueError, OSError):
@@ -463,7 +470,7 @@ def change(root, s, data, source="human"):
             s["round"] += 1
             if "draft" in s["artifacts"]:
                 detach_delivery(s)
-            for k in ("summary", "findings", "warnings", "evidence", "impact",
+            for k in ("summary", "findings", "warnings", "evidence", "impact", "evidence_error",
                       "impact_locations", "recommendation", "limitations"):
                 s.pop(k, None)
             for k in ("ledger", "audit", "draft", "ms_ledger", "links", "visual_links"):
@@ -587,6 +594,9 @@ def status(s):
            "status", "scope", "pending_decision", "selected_idea", "backup_ideas", "artifacts", "checks",
            "reason", "summary", "warnings", "writable", "impact", "impact_locations", "previous_draft",
            "recommendation", "limitations", "idea_dir", "plan", "attempts") if k in s}
+    out["evidence_scope"] = evidence_scope(s)
+    if not out["evidence_scope"]["valid"]:
+        out["writable"] = {}
     out.update(next=next_action, budget=dict(s["budget"], remaining=remaining(s)), recent=s["decisions"][-3:])
     if s["batches"] and s["batches"][-1]["round"] == s["round"]:
         b = s["batches"][-1]
@@ -621,17 +631,19 @@ def report(root, s):
         lines.append(f"- [{labels.get(k, k)}](../../{ref['path']})")
     if s.get("plan"):
         lines.append(f"- [实验计划](../../{s['plan']})")
-    claims = {}
-    if s.get("writable"):
-        claims = {r["claim_id"]: r for r in rows(verify(root, s["artifacts"]["ledger"]))}
-    for cid, item in s.get("writable", {}).items():
-        row = claims[cid]
-        label = "仅限" if item["restricted"] else "支持"
-        lines.append(f"- {cid} {label} {item['wording']} · [{row['value']}](../../{item['pointer']})"
-                     f" · {row['n_seeds']} 个种子" + (f" · {row['supports']}" if row["supports"] else ""))
-    for row in s.get("findings", []):
-        if row["claim_id"] not in s.get("writable", {}):
-            lines.append(f"- {row['claim_id']} 暂不可写。{row['reason'] or '审计证据不足'}")
+    scope = out["evidence_scope"]
+    for row in scope["claims"]:
+        cid = row["claim_id"]
+        if row["status"] in ("open", "restricted"):
+            label = "仅限" if row["status"] == "restricted" else "支持"
+            unit = row["metric"].get("display_unit", row["metric"]["unit"])
+            lines.append(f"- {cid} {label} {row['wording']} · [{row['value']}](../../{row['pointer']})"
+                         f" · {unit} · {row['coverage']['n_seeds']} 个种子"
+                         + (f" · {row['supports']}" if row["supports"] else ""))
+        else:
+            lines.append(f"- {cid} 暂不可写。{row['reason']}")
+        for record in row["coverage"]["experiments"]:
+            lines.append(f"  - {record['card']} {record['reason']}")
     if s.get("limitations"):
         lines += ["", "## 反证、局限与缺口", "", *s["limitations"]]
     if s.get("impact_locations"):
@@ -658,6 +670,8 @@ def report(root, s):
             batch = preview["batch"]
             lines.append(f"- {preview['gap_detail']['missing']}。{preview['gap_detail']['changes_if']}。"
                          f"{batch['id']} 共 {len(batch['jobs'])} 项，成本上限 {budget_text(batch['cost'])}。")
+    atomic(local(root, Path(REPORT).with_name("evidence-scope.json")),
+           json.dumps(scope, ensure_ascii=False, allow_nan=False, indent=2) + "\n")
     atomic(local(root, REPORT), "\n".join(lines) + "\n")
 
 
@@ -731,7 +745,7 @@ def apply(root, cmd, data=None, batch=None):
                 return inspect_project(root, str(exc))
             raise
         # Read-only views must not advertise an obsolete delivery. Resume persists this transition.
-        if cmd in ("status", "report"):
+        if cmd in ("status", "report") or data.get("action") != "write":
             review_delivery(root, s, readonly=True)
         if cmd == "check":
             check_action(s, data["action"])

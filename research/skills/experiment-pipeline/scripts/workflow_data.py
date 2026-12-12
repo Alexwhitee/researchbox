@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 
-from workflow_state import digest, local, read, require, verification_hash, verify
+from workflow_state import artifact, atomic, digest, local, read, require, verification_hash, verify
 
 SMALL = 16 * 1024 * 1024
 SPACE = b" \t\r\n"
@@ -77,7 +77,7 @@ def large_rows(blocks):
                 pos += 1
                 continue
             if text[pos] != "{":
-                if pos == 0 and not buffer.startswith(b"{") and not seen_object:
+                if not seen_object:
                     return
                 raise ValueError("missing unit_id in evaluation data")
             try:
@@ -152,12 +152,36 @@ def dataset(root, ref, units=None, file_hash=None):
     return identity, ids
 
 
+def freeze_selection(root, batch, ids):
+    # Keep per-unit digests out of workflow.json and retain overlap checks if data paths are reused.
+    name = f"runs/_batches/{batch}/selection.sha256"
+    path = local(root, name)
+    content = "".join(sorted(digest(key) + "\n" for key in ids))
+    if path.exists():
+        require(path.read_text(encoding="utf-8") == content, "existing selection snapshot changed")
+    else:
+        atomic(path, content)
+    return artifact(root, name)
+
+
 def independent(root, batches, identity, ids, file_hash):
-    checked = bool(ids)
+    checked = bool(ids and batches)
+    hashes = None
     for prior in batches:
         previous = prior.get("data_identity", {})
         known = {prior["data"]["sha256"], prior.get("dataset_hash"), *previous.values()}
         require(known.isdisjoint(identity.values()), "need an independent evaluation set")
+        if prior.get("selection"):
+            if hashes is None:
+                hashes = {digest(key) for key in ids}
+            with verify(root, prior["selection"], file_hash).open(encoding="utf-8") as selected:
+                require(all(line.strip() not in hashes for line in selected),
+                        "need an independent evaluation set: selection overlap")
+            continue
+        if previous:
+            # Current batches without a selection snapshot had no usable unit identifiers.
+            checked = False
+            continue
         try:
             old, selected = dataset(root, prior["data"], prior.get("units"), file_hash)
         except (FileNotFoundError, ValueError) as exc:

@@ -25,7 +25,11 @@ def quantity_values(effect, before, after):
 
     candidate, baseline = effect["candidate"], effect["baseline"]
     difference = candidate - baseline
-    relative = re.search(r"(?:\bby|improvement|gain|increase|decrease|reduction|提升|降低|提高|下降)\s*(?:of|了|为|=|:)?\s*$", before)
+    relative = re.search(r"(?:\bby|improvement|gain|increase|decrease|reduction|提升|降低|提高|下降|减少|增加|上升)\s*(?:of|了|为|=|:)?\s*$", before)
+    if re.search(r"(?:increase[sd]?|improve[sd]?|rise[sn]?|rose|gain(?:ed)?|提升|提高|上升|增加)(?:\s+(?:of|by))?\s*(?:了|为)?$", before):
+        require(difference > 0, "numeric increase contradicts measured direction")
+    if re.search(r"(?:decrease[sd]?|reduce[sd]?|reduction|fell|drops?|dropped|降低|减少|下降)(?:\s+(?:of|by))?\s*(?:了|为)?$", before):
+        require(difference < 0, "numeric decrease contradicts measured direction")
     if points:
         return [effect["delta"] * 100] if effect["fraction"] else []
     if after.startswith(("×", "times")) or re.search(r"(?:ratio|比值)\s*(?:of|=|为)?\s*$", before):

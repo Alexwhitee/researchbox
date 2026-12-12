@@ -57,6 +57,10 @@ def test_cannot_hide_conflicting_batch(tmp_path, negative):
     p.event("analysis", ledger="claim-ledger.csv", audit="audit.md", summary="conflicting results",
             checks={"C1": dict(CHECKS, coverage_limit="Different evaluation populations, setting A only")})
     assert p.out["writable"]["C1"]["restricted"]
+    row, = p.out["evidence_scope"]["claims"]
+    assert row["coverage"]["conflicting_cards"] == [f"E000{negative}"]
+    assert len(row["coverage"]["experiments"]) == 2
+    assert row["status"] == "restricted" and row["wording"] == "Only in setting A"
     p.draft("Only in setting A", "partial")
     assert f"E000{negative}" in (tmp_path / "outputs/experiment-pipeline/handoff.md").read_text()
 
@@ -105,6 +109,7 @@ def test_disjoint_samples_can_have_identical_scores(tmp_path):
     p.analyze()
     assert p.out["writable"]["C1"]["effect"]["candidate"] == 3
     assert load(tmp_path)["batches"][-1]["checked_units"]
+    assert p.out["evidence_scope"]["claims"][0]["independence"]["method"] == "unit_id"
 
 
 def test_paired_manifest_cannot_change_between_arms(tmp_path, monkeypatch):

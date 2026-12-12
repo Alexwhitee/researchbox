@@ -28,7 +28,8 @@ Path(out).write_text(json.dumps(dict(score=score, baseline=1, n=len(data), split
 """
 TRIAL = dict(real_input=True, recomputed=True, split_verified=True, no_leakage=True, fair=True,
              uncertainty="paired", failures="none", alternative="same compute", verdict="support", reason="delta +2")
-CHECKS = dict(recomputed=True, fair=True, independent=True, uncertainty=True, alternatives=True, minimum_met=True,
+CHECKS = dict(independence_basis="Disjoint synthetic cohorts fixed before selection",
+              independence_limitations="No per-row IDs supplied for scalar fixtures", recomputed=True, fair=True, independent=True, uncertainty=True, alternatives=True, minimum_met=True,
               valuable=True)
 
 

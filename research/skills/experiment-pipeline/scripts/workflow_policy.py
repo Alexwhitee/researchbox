@@ -10,7 +10,8 @@ import sys
 import time
 
 from workflow_claims import check_quantities
-from workflow_state import artifact, local, read, require, verification_hash, verify
+from workflow_evidence import evaluate as evaluate, metric, rows, verify_evidence
+from workflow_state import artifact, local, read, require, verify
 
 SCRIPTS = Path(__file__).resolve().parent
 SKILLS = SCRIPTS.parents[1]
@@ -134,13 +135,6 @@ def protocol(data):
     return data
 
 
-def metric(obj, key):
-    for name in key.split("."):
-        obj = obj[name]
-    require(type(obj) in (int, float) and math.isfinite(obj), f"missing finite scalar {key}")
-    return obj
-
-
 def validate_trial(root, s, batch, data):
     """The host reviews confounding and uncertainty. Recompute the directional effect here."""
     p = s["protocol"]
@@ -164,217 +158,6 @@ def validate_trial(root, s, batch, data):
     return "inconclusive"
 
 
-def rows(path):
-    with path.open(encoding="utf-8-sig", newline="") as f:
-        return list(csv.DictReader(f, strict=True))
-
-
-def comparison_inputs(root, obj, registered, key):
-    from comparison_audit import compare
-    require(obj.get("spec"), "rerun comparison with its original specification")
-    path = local(root, obj["spec"])
-    require(compare(path, root) == obj, "comparison differs from fresh recomputation")
-    spec = read(path)
-    mode = obj["metric"]
-    allowed = {"accuracy": ("candidate_accuracy", "delta_percentage_points"),
-               "median": ("candidate_median", "candidate_over_baseline")}
-    require(key in allowed[mode], "comparison must cite the candidate or the contrast")
-    if spec.get("schema_version") == "1.1" and "run_id" in spec:
-        used = {p for p, meta in registered.items() if meta["paired"] and meta["manifest"] == obj["spec"]}
-        require(len(used) == 1, "comparison must bind the registered paired job")
-    else:
-        used = set()
-        for arm in ("baseline", "candidate"):
-            raw = local(root, spec[arm]["results"]).relative_to(root).as_posix()
-            require(raw in registered and not registered[raw]["paired"]
-                    and local(root, registered[raw]["manifest"]) == local(root, spec[arm]["manifest"]),
-                    "comparison arm is not a registered result")
-            used.add(raw)
-        require(len(used) == 2, "comparison requires distinct results")
-    return used, (obj["metrics"]["candidate_" + mode], obj["metrics"]["baseline_" + mode], mode)
-
-
-def formal_effect(root, registered, used, key, pair):
-    """Apply the pre-run criterion, never a threshold supplied by the analysis event."""
-    rules = [registered[p]["criterion"] for p in sorted(used)]
-    rule = rules[0]
-    if not rule or not all(other == rule for other in rules):
-        return None
-    if "test" in rule:
-        # In particular, never average confidence bounds across seeds.
-        if pair is not None or key != rule["metric"] or len(used) != 1:
-            return None
-        value = metric(read(local(root, next(iter(used)))), key)
-        test = rule["test"]
-        passed = ((test == "at_most" and value <= rule["limit"])
-                  or (test == "at_least" and value >= rule["limit"]))
-        return dict(rule, value=value, passed=passed)
-    primary, direction = rule["metric"], rule["direction"]
-    if direction not in ("higher", "lower"):
-        return None
-    fraction = rule.get("fraction", False)
-    if pair is not None:
-        fraction = pair[2] == "accuracy"
-        pair = pair[:2]
-    if pair is None:
-        if key != primary:
-            return None
-        raw = [read(local(root, path)) for path in sorted(used)]
-        if any("baseline" not in obj for obj in raw):
-            return None
-        pair = tuple(math.fsum(metric(obj, k) for obj in raw) / len(raw) for k in (key, "baseline"))
-    measured, baseline = pair
-    delta = (measured - baseline) * (1 if direction == "higher" else -1)
-    require(math.isfinite(delta), "non-finite formal effect")
-    return dict(candidate=measured, baseline=baseline, direction=direction, delta=delta, fraction=fraction, passed=delta > 0)
-
-
-def coverage_conflicts(root, registered, used, key):
-    """Keep contrary outcomes even when the current ledger cites only a successful supplement."""
-    groups = {}
-    for path, meta in registered.items():
-        groups.setdefault(meta["card"], set()).add(path)
-    conflicts = []
-    for card, paths in groups.items():
-        if paths <= used and len(groups) == 1:
-            continue
-        if any(registered[p]["paired"] for p in paths):
-            if paths <= used:
-                continue
-            conflicts.append(f"{card} 的配对报告未纳入本次比较")
-            continue
-        prior = formal_effect(root, registered, paths, key, None)
-        if prior is None:
-            conflicts.append(f"{card} 缺少同口径判据")
-        elif not prior["passed"]:
-            value = prior.get("delta", prior.get("value"))
-            conflicts.append(f"{card} 未通过判据（{value:g}）")
-    return conflicts
-
-
-def evaluate(root, s, data):
-    import claim_ledger
-    import ledger_map
-    contract_path = verify(root, s["artifacts"]["contract"])
-    claims = contract(root, s)
-    ledger = local(root, data["ledger"])
-    require(getattr(ledger_map, "GATE_VERSION", None) == 3, "incompatible ledger_map: update the workflow contracts")
-    records = [ledger_map.normalize_row(row) for row in rows(ledger)]
-    errors, warnings = claim_ledger.validate(records, root, precise=True)
-    require(not errors, f"invalid evidence: {errors}")
-    table = ledger_map.gate_rows(contract_path, ledger)
-    require(not table["orphans"], "claim outside the current paper contract")
-    by_id = {r["claim_id"]: r for r in records}
-    from workflow_runs import formal_sources
-    sources = formal_sources(root, s)
-    audit = artifact(root, data["audit"])
-    require(verify(root, audit).stat().st_size > 0, "empty audit report")
-    s["artifacts"].update(ledger=artifact(root, data["ledger"]), audit=audit)
-    writable, primary, checked = {}, set(), set()
-    evidence = []
-    limitations = []
-    for cid, claim in by_id.items():
-        if cid in claims:
-            require(" ".join(claim["claim"].split()) == " ".join(claims[cid]["statement"].split()),
-                    f"{cid}: ledger statement differs from contract; use revision to narrow it")
-        notes = [label + claim[key] for key, label in (("does_not_support", "不支持的范围为 "),
-                                                       ("missing_evidence", "缺口为 ")) if claim[key]]
-        if notes:
-            limitations.append(f"- {cid} " + "。".join(notes) + "。")
-    for row in table["claims"]:
-        cid = row["claim_id"]
-        if row["primary"]:
-            primary.add(cid)
-        if row["status"] not in ("open", "restricted"):
-            continue
-        claim = by_id[cid]
-        proof = data.get("checks", {}).get(cid, {})
-        if not all(proof.get(k) is True for k in
-                ("recomputed", "fair", "independent", "uncertainty", "alternatives")):
-            continue
-        name, key, _ = claim_ledger.split_pointer(claim["evidence_pointer"])
-        pointer = artifact(root, name)
-        obj = read(verify(root, pointer))
-        registered = sources.get(cid, {})
-        pair = None
-        if obj.get("format") == "researchbox-comparison-v1":
-            used, pair = comparison_inputs(root, obj, registered, key)
-            evidence.extend(artifact(root, p) for p in obj["sources"])
-        else:
-            used = {name}
-            if name not in registered:
-                # Aggregate across seeds only from the registered scalar metric of each run.
-                used = set(proof.get("mean_of", []))
-                require(used and used <= set(registered), "unregistered or preliminary evidence")
-                values = [metric(read(local(root, path)), key) for path in used]
-                require(math.isclose(metric(obj, key), math.fsum(values) / len(values)), "wrong seed mean")
-            require(all(key in registered[path]["metrics"] for path in used), "metric outside the frozen card")
-            require(not any(registered[p]["paired"] for p in used), "paired job requires a comparison report")
-        seeds = {registered[p]["seed"] for p in used}
-        require(0 < int(claim["n_seeds"] or 0) == len(seeds), "seed count differs from verified coverage")
-        for batch in s["batches"]:
-            if batch["round"] != s["round"] or batch["kind"] not in ("full", "supplement"):
-                continue
-            for card in {j["card_id"] for j in batch["jobs"] if j.get("metrics", {}).get("path") in used}:
-                jobs = [j for j in batch["jobs"] if j["card_id"] == card]
-                if not all(j.get("metrics", {}).get("path") in used for j in jobs):
-                    require(row["status"] == "restricted" and proof.get("coverage_limit"),
-                            "incomplete seed coverage needs a limited conclusion and explicit scope")
-                    limitations.append(f"- {cid} {proof['coverage_limit']}")
-        effect = formal_effect(root, registered, used, key, pair)
-        if effect is None:
-            warnings.append(f"{cid}: 无法复核预定指标、基线或正式判据，暂不可写。")
-            continue
-        if effect.get("test") == "estimate":
-            evidence.append(pointer)
-            limitations.append(f"- {cid} 仅报告观测值 {key} = {effect['value']:g}（{name}），不能据此确认比较性论断。")
-            continue
-        if not effect["passed"]:
-            detail = f"向好差值 {effect['delta']:g}" if "delta" in effect else f"{key} = {effect['value']:g}"
-            warnings.append(f"{cid}: {detail}，未通过正式判据。请记录负结果或证据不足。")
-            continue
-        if any(not registered[p].get("checked_units") and not registered[p]["paired"] for p in used):
-            limitations.append(f"- {cid} 缺少完整的样本标识，独立性仅由宿主审查，程序未核实。")
-        conflicts = coverage_conflicts(root, registered, used, key)
-        if conflicts:
-            limitations.append(f"- {cid} " + "；".join(conflicts))
-            if not (claim["verdict"] == "partial" and row["revision"].strip() != claim["claim"].strip()
-                    and isinstance(proof.get("coverage_limit"), str) and proof["coverage_limit"].strip()):
-                warnings.append(f"{cid}: 正式结果不一致，需限定结论并说明适用范围。")
-                continue
-            limitations.append(f"- {cid} {proof['coverage_limit']}")
-        evidence.append(pointer)
-        if any(w.startswith(cid + ":") for w in warnings) and not proof.get("warning_resolution"):
-            continue
-        narrow = row["status"] == "restricted"
-        wording = row["revision"] if narrow else claim["claim"]
-        if not wording:
-            continue
-        writable[cid] = {"wording": wording, "restricted": narrow, "pointer": claim["evidence_pointer"],
-                         "effect": effect}
-        if proof.get("minimum_met") is True and proof.get("valuable") is True:
-            checked.add(cid)
-    for item in table["claims"]:
-        if item["status"] in ("open", "restricted") and item["claim_id"] not in writable:
-            item.update(status="blocked", reason="未通过受管证据复核，请查看审计限制与警告。")
-    s.update(evidence_version=2, writable=writable, evidence=evidence, sufficient=bool(primary) and primary <= checked,
-             findings=table["claims"], warnings=warnings, limitations=limitations, summary=data["summary"])
-    return s["sufficient"]
-
-
-def verify_evidence(root, s):
-    from workflow_runs import formal_sources
-    file_hash = verification_hash()
-    for name in ("ledger", "contract", "audit"):
-        verify(root, s["artifacts"][name], file_hash)
-    for pointer in s["evidence"]:
-        verify(root, pointer, file_hash)
-    sources = formal_sources(root, s, file_hash)
-    require(all(sources.get(cid) for cid in s["writable"]), "formal sources missing")
-    require(not s["writable"] or (s.get("evidence_version") == 2 and all("effect" in item for item in s["writable"].values())),
-            "re-audit legacy claims against formal results")
-
-
 def check_writing(root, s):
     check_action(s, "write")
     verify_evidence(root, s)
@@ -382,7 +165,10 @@ def check_writing(root, s):
 
 def changed_locations(root, s, claims):
     """Keep references to affected passages. The text stays in the manuscript ledger."""
-    import ledger_map
+    try:
+        import ledger_map
+    except ImportError:
+        return ["缺少合同工具，请逐处复核稿件和图表。"]
     if "ms_ledger" not in s["artifacts"]:
         return ["请复核学位论文章节和图表。"]
     args = [str(verify(root, s["artifacts"][k])) for k in ("ms_ledger", "links")]

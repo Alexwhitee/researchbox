@@ -16,7 +16,7 @@ import socket
 import sys
 import time
 
-from workflow_data import dataset, independent
+from workflow_data import dataset, freeze_selection, independent
 from workflow_state import artifact, digest, local, locked, log, now, read, require, sha, verification_hash, verify, write
 from workflow_policy import (SCRIPTS, UNITS, check_action, contract, covered, limits, metric, verify_idea)
 import run_manifest as runner
@@ -138,8 +138,10 @@ def pair_files(pair):
 
 def evaluations(batch, *, completed=False):
     # New labels, card IDs, timeouts or seeds do not make the same evaluation informative again.
-    return {(job["claim_id"], batch.get("dataset_hash", batch["data"]["sha256"]), tuple(job["argv"]))
-            for job in batch["jobs"] if not completed or job["status"] == "success"}
+    identities = {batch.get("dataset_hash", batch["data"]["sha256"]), *batch.get("data_identity", {}).values()}
+    return {(job["claim_id"], fingerprint, tuple(job["argv"]))
+            for job in batch["jobs"] if not completed or job["status"] == "success"
+            for fingerprint in identities}
 
 
 def check_supplement(s, spec):
@@ -162,6 +164,9 @@ def check_inputs(root, s, spec):
     verify(root, spec["data"], file_hash)
     if spec.get("units"):
         verify(root, spec["units"], file_hash)
+    for b in [*s["batches"], spec]:
+        if b.get("selection") and b.get("status", "success") == "success":
+            verify(root, b["selection"], file_hash)
     plan = projected(root, s)
     index = {c["id"]: c for c in plan["cards"]}
     for j in spec["jobs"]:
@@ -313,6 +318,8 @@ def prepare(root, s, data):
                                 s["artifacts"]["contract"], s["artifacts"]["inventory"]]))
     file_hash.finish()
     spec.update(dataset_hash=dataset_hash, data_identity=identity, units=units, checked_units=checked_units)
+    if kind in TRIAL and ids:
+        spec["selection"] = freeze_selection(root, batch_id, ids)
     check_inputs(root, s, spec)
     return spec
 
@@ -335,6 +342,7 @@ def grant(root, s, spec, decision):
         if spec.get("units"):
             card["workflow"]["units"] = spec["units"]
         card["workflow"]["criterion"] = criterion(s["protocol"], j["claim_id"])
+        card["workflow"]["unit"] = s["protocol"]["unit"]
         if "paired" in j:
             card["workflow"]["paired"] = j["paired"]
         name = f"runs/_batches/{batch['id']}/{j['id']}.json"
@@ -609,6 +617,8 @@ def formal_sources(root, s, file_hash=None):
     file_hash = file_hash or verification_hash()
     registered = {}
     for b in s["batches"]:
+        if b.get("selection") and b["status"] == "success":
+            verify(root, b["selection"], file_hash)
         if b["round"] != s["round"] or b["status"] not in ("success", "failed"):
             continue
         if b["kind"] in TRIAL and b["status"] != "success":
@@ -641,7 +651,8 @@ def formal_sources(root, s, file_hash=None):
             require(card["workflow"].get("criterion", rule) == rule, "formal criterion changed")
             registered.setdefault(j["claim_id"], {})[metrics["path"]] = dict(
                 seed=j["seed"], card=j["card_id"], metrics=card["metrics"], manifest=j["manifest"]["path"],
-                paired=bool(j.get("paired")), checked_units=checked, criterion=rule)
+                paired=bool(j.get("paired")), checked_units=checked, criterion=rule,
+                data=b["data"], split=b["split"], seed_protocol=card["seed_protocol"], sha256=metrics["sha256"])
     for entry in s.get("imports", []):
         result = read(verify(root, entry, file_hash))
         if result.get("schema_version") == "1.1":
@@ -653,9 +664,6 @@ def formal_sources(root, s, file_hash=None):
                     verify(root, ref, file_hash)
             if card["workflow"].get("units"):
                 verify(root, card["workflow"]["units"], file_hash)
-            if not local(root, source["path"]).is_file():
-                require(not s.get("evidence"), "source input missing since audit")
-                continue
             verify(root, source, file_hash)
         for name in [result["environment_path"], *(a["path"] for a in result["artifacts"])]:
             local(root, name)
@@ -679,6 +687,9 @@ def formal_sources(root, s, file_hash=None):
                 registered.setdefault(card["claim_id"], {})[a["path"]] = dict(
                     seed=binding.get("seed", result["run_id"]), card=result["experiment_id"],
                     metrics=card["metrics"], manifest=entry["path"],
-                    paired=bool(binding.get("paired")), criterion=binding.get("criterion"))
+                    paired=bool(binding.get("paired")), criterion=binding.get("criterion"), imported=True,
+                    data=binding.get("data"), split=card.get("split"), seed_protocol=card.get("seed_protocol", {}),
+                    unit=binding.get("unit", "unknown"),
+                    sha256=a["sha256"])
     file_hash.finish()
     return registered

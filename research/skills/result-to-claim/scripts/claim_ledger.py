@@ -24,6 +24,7 @@ import re
 import sys
 from pathlib import Path
 
+MANAGED_LEDGER_VERSION = 1
 FIELDS = [
     "claim_id", "claim", "n_datasets", "n_seeds", "value", "evidence_pointer", "raw_output_read",
     "eval_type", "integrity_status", "verdict", "confidence", "supports", "does_not_support",
@@ -170,7 +171,7 @@ def json_metric(report, key, value, precise):
         raise ValueError(f"cited value {value!r} differs from {key!r} (evidence_not_found)")
 
 
-def validate(rows, root: Path, *, precise=False):
+def validate(rows, root: Path, *, precise=False, managed=False):
     errors: list[str] = []
     warns: list[str] = []
     seen = set()
@@ -205,15 +206,17 @@ def validate(rows, root: Path, *, precise=False):
                 errors.append(f"{tag}: {verdict} requires raw_output_read=Y (the raw output must have been opened)")
         if verdict == "no" and not (r.get("reason") or "").strip():
             errors.append(f"{tag}: no without a reason")
-        if verdict == "yes" and conf == "low":
-            errors.append(f"{tag}: yes with low confidence; treat as inconclusive or add evidence")
-        if integ == "fail":
-            if verdict == "yes":
-                errors.append(f"{tag}: yes while integrity_status is fail")
-            if conf != "low":
-                errors.append(f"{tag}: integrity_status fail requires low confidence")
-        if verdict == "yes" and etype in ("synthetic_proxy", "self_supervised_proxy") and not (r.get("revision") or "").strip():
-            errors.append(f"{tag}: {etype} evaluation caps the claim; a yes needs a revision that states the proxy scope")
+        # In managed analysis ledger_map already sets the ceiling, including blocked rows.
+        if not managed:
+            if verdict == "yes" and conf == "low":
+                errors.append(f"{tag}: yes with low confidence; treat as inconclusive or add evidence")
+            if integ == "fail":
+                if verdict == "yes":
+                    errors.append(f"{tag}: yes while integrity_status is fail")
+                if conf != "low":
+                    errors.append(f"{tag}: integrity_status fail requires low confidence")
+            if verdict == "yes" and etype in ("synthetic_proxy", "self_supervised_proxy") and not (r.get("revision") or "").strip():
+                errors.append(f"{tag}: {etype} evaluation caps the claim; a yes needs a revision that states the proxy scope")
         if ptr:
             path_s, key, _line = split_pointer(ptr)
             p = (root / path_s).resolve()

@@ -63,3 +63,18 @@ def test_large_copy_cannot_be_approved(tmp_path):
     (tmp_path / "test.json").write_text("[2,4]" + " " * SMALL)
     with pytest.raises(ValueError, match="independent"):
         p.event("batch", **p.spec(2))
+
+
+def test_prior_ids_survive_replacing_selection_path(tmp_path):
+    from workflow_data import freeze_selection
+    from workflow_state import digest
+    write(tmp_path / "val.json", [{"unit_id": "old"}])
+    prior = dict(data=artifact(tmp_path, "val.json"), data_identity={"canonical": digest([{"unit_id": "old"}])},
+                 selection=freeze_selection(tmp_path, "B1", {"old"}))
+    write(tmp_path / "val.json", [{"unit_id": "fresh"}])
+    with pytest.raises(ValueError, match="overlap"):
+        independent(tmp_path, [prior], {"raw": "new"}, {"old", "z"}, verification_hash())
+    assert independent(tmp_path, [prior], {"raw": "new"}, {"other"}, verification_hash())
+    (tmp_path / prior["selection"]["path"]).write_text("")
+    with pytest.raises(ValueError, match="changed input"):
+        independent(tmp_path, [prior], {"raw": "new"}, {"old"}, verification_hash())
