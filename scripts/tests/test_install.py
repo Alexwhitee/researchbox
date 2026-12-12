@@ -18,3 +18,52 @@ def test_fresh_install_excludes_local_config_and_keeps_existing(monkeypatch, tmp
     entry.write_text("existing user's version", encoding="utf-8")
     assert install.main() == 0
     assert entry.read_text(encoding="utf-8") == "existing user's version"
+
+
+def test_old_paired_tools_warn_without_overwriting(monkeypatch, tmp_path, capsys):
+    dest = tmp_path / "skills"
+    old = dest / "result-audit/scripts"
+    old.mkdir(parents=True)
+    (old / "comparison_audit.py").write_text("# previous release")
+    monkeypatch.setattr("sys.argv", ["install.py", "--pack", "research", "--skills-dir", str(dest)])
+    assert install.main() == 0
+    warnings = capsys.readouterr().err
+    assert "comparison_audit.py" in warnings and "audit_scan.py" in warnings
+    assert (old / "comparison_audit.py").read_text() == "# previous release"
+
+
+def test_shared_sync_catches_exploration_runtime_drift(tmp_path):
+    import shutil
+    import subprocess
+    import sys
+    root = install.ROOT / "research"
+    for source in [root / "scripts/check_shared_sync.py", *root.glob("skills/*/**/shared/scripts/*.py"),
+                   *root.glob("skills/experiment-run/scripts/shared/*.py"),
+                   *root.glob("skills/*/references/explore-variant-spec.md")]:
+        dest = tmp_path / source.relative_to(root)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, dest)
+    cmd = [sys.executable, "scripts/check_shared_sync.py"]
+    subprocess.run(cmd, cwd=tmp_path, check=True)
+    copy = tmp_path / "skills/research-explore/scripts/shared/scripts/runtime_runner.py"
+    copy.write_text("# changed")
+    check = subprocess.run(cmd, cwd=tmp_path, capture_output=True, text=True)
+    assert check.returncode == 1 and "out of sync: research-explore" in check.stdout
+
+
+def test_strict_preflight_and_fresh_repeat(monkeypatch, tmp_path, capsys):
+    target = tmp_path / "skills"
+    argv = ["install.py", "--strict-compat", "--pack", "research", "--skills-dir", str(target)]
+    monkeypatch.setattr("sys.argv", argv)
+    assert install.main() == install.main() == 0
+    assert not capsys.readouterr().err
+    old = tmp_path / "retained"
+    script = old / "result-audit/scripts/audit_scan.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("# customized")
+    monkeypatch.setattr("sys.argv", [*argv[:-1], str(old)])
+    assert install.main() == 1
+    err = capsys.readouterr().err
+    assert "different" in err and "missing" in err and "paired comparison" in err
+    assert list(old.iterdir()) == [old / "result-audit"]
+    assert script.read_text() == "# customized"

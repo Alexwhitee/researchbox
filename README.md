@@ -87,7 +87,7 @@ python scripts/install.py --agent codex
 python scripts/install.py --agent claude
 ```
 
-按实际使用的 Agent 选择一条安装命令。安装器创建目标目录，并保留已有同名技能。可重复传入 `--pack` 选择包，或用 `--skills-dir` 指定项目级目录。实验包会携带合同检查工具，安装后可独立使用。旧版同名目录不会自动升级，请先在独立目录检查所需版本。
+按实际使用的 Agent 选择一条安装命令。安装器创建目标目录，并保留已有同名技能。可重复传入 `--pack` 选择包，或用 `--skills-dir` 指定项目级目录。实验包会携带合同检查工具，安装后可独立使用。旧版同名目录不会自动升级。关键工作流脚本有差异时安装器会警告并保留原文件。自动化安装可添加 `--strict-compat`，在复制前检查所选包的已有目录，关键脚本缺失或不同则以非零状态退出。
 
 只做英文论文时，装 `router`、`paper`、`research` 三个包，加 `presentation`（要图和汇报时）；只做学位论文，装 `router`、`thesis`、`research`、`presentation`。
 
