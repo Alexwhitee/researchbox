@@ -153,7 +153,7 @@ def save(root, s):
         record = dict(revision=s["revision"], stage=s["stage"], status=s["status"], time=now(),
                       round=s["round"], state_digest=digest(s))
         if s.get("driver"):
-            record.update(calls=s["driver"]["calls"], failures=s["driver"]["failures"],
+            record.update(calls=s["driver"]["calls"], failures=s["driver"].get("failures", 0),
                           last_event=s["driver"].get("last_event"), error=s["driver"].get("error"))
             previous = read(local(root, STATE)) if (root / STATE).exists() else {}
             if any(previous.get(k) != s[k] for k in ("stage", "status", "round")):

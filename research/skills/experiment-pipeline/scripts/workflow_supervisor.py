@@ -16,7 +16,7 @@ import workflow_iteration as iteration
 import workflow_paper as paper
 import workflow_tasks as tasks
 from workflow_state import (STATE, artifact, atomic, digest, load, local, locked, log, read, require,
-                            safe_input, sha, write)
+                            safe_input, verify, write)
 
 SCHEMA = dict(type="object", additionalProperties=False, required=["payload", "files"],
               properties=dict(payload=dict(type="string"), files=dict(type="array", items=dict(type="string"))))
@@ -35,7 +35,8 @@ WRITES = {
 
 
 def requirements(s):
-    return bool(s["budget"]["limits"]["wall_seconds"] and s["target"] not in ("ideas", "survey", "plan"))
+    return bool(s["budget"]["limits"]["wall_seconds"] and
+                s["target"] not in ("ideas", "survey", "plan", "implementation"))
 
 
 def doctor(root, s=None):
@@ -43,11 +44,14 @@ def doctor(root, s=None):
               "writable": os.access(root, os.W_OK), "codex": bool(shutil.which("codex"))}
     if checks["codex"]:
         try:
-            checks["login"] = not subprocess.run(["codex", "login", "status"], cwd=root,
-                                                capture_output=True, timeout=15).returncode
+            login = subprocess.run(["codex", "login", "status"], cwd=root, capture_output=True, timeout=15)
+            checks["login"] = not login.returncode
+            if s and s.get("mandate"):
+                checks["billing"] = not os.getenv("OPENAI_API_KEY") and b"api key" not in (
+                    login.stdout + login.stderr).lower()
             help_text = subprocess.check_output(["codex", "exec", "--help"], cwd=root, timeout=15)
             checks["structured"] = all(x in help_text for x in (b"--output-schema", b"--output-last-message",
-                                                               b"--ephemeral", b"--sandbox"))
+                                                               b"--ephemeral", b"--sandbox", b"--ignore-user-config"))
         except (OSError, subprocess.SubprocessError):
             checks["login"] = False
     if s:
@@ -63,6 +67,8 @@ def doctor(root, s=None):
                     tasks.skill(name)
             except ValueError:
                 checks["paper_pack"] = False
+        if scope.get("literature_queries"):
+            checks["literature_search"] = (tasks.SKILLS/"literature-search/scripts/pool/search_runner.py").is_file()
         if requirements(s):
             from workflow_sandbox import base_command
             try:
@@ -94,6 +100,11 @@ def enroll(root, s, data):
             "invalid disk reserve")
     s["mandate"] = dict(model_calls=calls, billing="fixed", publication=data.get("publication", ""),
                         resources=data.get("resources", ""), question=s["goal"], **iteration.options(data))
+    queries = s["scope"].get("literature_queries")
+    if queries is not None:
+        require(isinstance(queries, list) and 5 <= len(queries) <= 25 and
+                all(isinstance(q, str) and 0 < len(q.strip()) <= 300 for q in queries),
+                "authorize 5-25 explicit public search queries")
     materials = s["scope"].get("materials", [])
     require(isinstance(materials, list) and all(not any(x.startswith(".") for x in Path(n).parts)
             and n not in s["scope"].get("data", []) for n in materials), "invalid commissioned materials")
@@ -104,6 +115,7 @@ def enroll(root, s, data):
 
 def start(api, root, data):
     safe_input(data)
+    require(data.get("mode", "auto") == "auto", "start is only for explicitly delegated automatic runs")
     create = not (root / STATE).exists()
     with locked(root, data.get("revision"), create=create) as s:
         if create:
@@ -132,6 +144,8 @@ def prompt(api, root, s):
             "Use installed sibling skills by reading their guides. Put the record event as a JSON-encoded "
             "object string in payload. List only newly made or changed relative paths in files, including "
             "all required records. Use event blocked and reason for a genuine blocker. "
+            "If authorized-search is present under ideas, read it and use that exact search bundle in the "
+            "novelty decision. Never synthesize search logs. If data are unavailable issue blocked. "
             "For pool use research-idea idea_run init, position, pool only. Each question must be the exact "
             "commissioned question. Vary the mechanisms. For investigate return event investigation with "
             "decision (idea_run decide payload) and supporting search files, never write idea-state or reviews. "
@@ -154,7 +168,7 @@ def invoke(work, message, read_only=False, timeout=1800):
     with tempfile.TemporaryDirectory() as tmp:
         schema, result = Path(tmp) / "schema.json", Path(tmp) / "result.json"
         write(schema, SCHEMA)
-        cmd = ["codex", "exec", "--ephemeral", "--skip-git-repo-check", "--sandbox",
+        cmd = ["codex", "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", "--sandbox",
                "read-only" if read_only else "workspace-write", "--output-schema", str(schema),
                "--output-last-message", str(result), "-"]
         with subprocess.Popen(cmd, cwd=work, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
@@ -179,6 +193,8 @@ def stage_inputs(root, s, work):
     if s.get("plan"):
         inputs.add(s["plan"])
     inputs.update(s["scope"].get("materials", []))
+    for ref in s["mandate"]["materials"].values():
+        verify(root, ref)
     if s["stage"] == "review":
         inputs.add(s["quality"]["pdf"]["path"])
     if s.get("review_history") and s["stage"] == "write":
@@ -190,11 +206,12 @@ def stage_inputs(root, s, work):
                 if j.get("manifest"):
                     inputs.update(item["path"] for item in read(local(root, j["manifest"]["path"]))["artifacts"]
                                   if item["kind"] == "metrics")
-    for role in ("ideas", "literature", "paper", "experiments", "results", "src", "configs", "eval", "scripts"):
+    from workflow_runs import EXCLUDE
+    for role in ("ideas", "literature", "paper", "experiments", "results", "eval"):
         folder = local(root, paths[role])
         inputs.update(f.relative_to(root).as_posix() for f in folder.rglob("*")
-                      if f.is_file() and not any(p.startswith(".") for p in f.relative_to(root).parts)
-                      and f.suffix.lower() in (".json", ".txt", ".md", ".tex", ".bib", ".py", ".yaml", ".csv"))
+                      if f.is_file() and not any(EXCLUDE.search(p) for p in f.relative_to(root).parts)
+                      and f.suffix.lower() in (".json", ".jsonl", ".txt", ".md", ".tex", ".bib", ".py", ".yaml", ".csv"))
     code = set(s["scope"].get("sources", []) + s["scope"].get("commands", []))
     source = root
     if s["stage"] in ("implement", "trial", "verify", "audit", "write", "review"):
@@ -202,7 +219,7 @@ def stage_inputs(root, s, work):
         source, _ = workflow_workspace.source(root, s)
         inputs.update(code)
     for name in inputs:
-        if name in s["scope"].get("data", []) or any(x.startswith(".") for x in Path(name).parts):
+        if name in s["scope"].get("data", []) or any(EXCLUDE.search(x) for x in Path(name).parts):
             continue
         file = local(source if name in code else root, name)
         if not file.is_file():
@@ -216,6 +233,7 @@ def stage_inputs(root, s, work):
 def publish(root, work, s, names, paths):
     roles = WRITES.get(s["stage"], ())
     code = set(s["scope"].get("sources", []) + s["scope"].get("commands", []))
+    require(len(names) == len(set(names)), "duplicate proposed files")
     originals = []
     for name in names:
         require(layout.relative_name(name) == name and not any(x.startswith(".") for x in Path(name).parts),
@@ -228,7 +246,7 @@ def publish(root, work, s, names, paths):
         else:
             require(any(Path(paths[r]) in Path(name).parents for r in roles), "file outside stage")
         require(name not in s["mandate"]["materials"] and name not in s["scope"].get("data", [])
-                and Path(name).parts[0] != "runs"
+                and Path(name).parts[0] != "runs" and "authorized-search" not in Path(name).parts
                 and (s["stage"] != "write" or name not in {s["artifacts"][k]["path"] for k in
                     ("contract", "audit", "ledger") if k in s["artifacts"]}),
                 "protected input")
@@ -241,7 +259,7 @@ def publish(root, work, s, names, paths):
         contents = source.read_text(encoding="utf-8")
         safe_input(contents)
         path = local(base, name)
-        originals.append((path, path.read_bytes() if path.exists() else None, contents))
+        originals.append((path, path.read_text(encoding="utf-8") if path.exists() else None, contents))
     return originals
 
 
@@ -254,16 +272,49 @@ def commit_event(api, root, revision, work, paths, payload, names):
         try:
             for path, _, contents in originals:
                 atomic(path, contents)
+            if payload["event"] == "investigation" and s.get("search"):
+                verify(root, s["search"])
+                require(payload["decision"].get("searches") == ["authorized-search"],
+                        "use the commissioned literature search")
             api.record(root, s, payload)
         except BaseException:
             for path, old, _ in originals:
                 if old is None:
                     path.unlink(missing_ok=True)
                 else:
-                    atomic(path, old.decode("utf-8"))
+                    atomic(path, old)
             raise
         s["driver"].update(failures=0, retry_after=0, last_event=payload["event"])
         s["driver"].pop("error", None)
+
+
+def retrieve(root, s):
+    queries = s["scope"]["literature_queries"]
+    runner = tasks.SKILLS / "literature-search/scripts/pool/search_runner.py"
+    relative = layout.inspect(root)["paths"]["ideas"] + "/authorized-search"
+    dest = local(root, relative)
+    require(not dest.exists(), "existing search bundle needs reconciliation")
+    deadline = s["scope"].get("deadline_epoch", time.time()+600)
+    with tempfile.TemporaryDirectory(dir=root/".researchbox") as tmp:
+        work = Path(tmp)
+        write(work/"queries.json", queries)
+        cmd = [sys.executable, "-I", str(runner), "run", "--topic="+queries[0], "--query-file",
+               str(work/"queries.json"), "--output-dir", str(work/"bundle"), "--scope-root", str(work),
+               "--provider-order", "crossref", "--no-fallback", "--max-results-per-query", "20",
+               "--max-total", "100"]
+        result = subprocess.run(cmd, cwd=work, env={"HOME":tmp, "PATH":"/usr/bin:/bin", "LANG":"C.UTF-8"},
+                                capture_output=True, timeout=max(1, min(600, deadline-time.time())))
+        require(not result.returncode, "authorized Crossref search failed")
+        import idea_run
+        queries_found, papers, _ = idea_run.search_pool(work, ["bundle"])
+        require(papers and queries_found, "empty search evidence")
+        with locked(root, s["revision"]) as current:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            (work/"bundle").rename(dest)
+            current["search"] = artifact(root, relative + "/manifest.json")
+            current["driver"].update(failures=0, retry_after=0)
+            log(current, "literature", "system", "crossref", "authorized public queries",
+                current["search"]["sha256"])
 
 
 def close(api, root, revision, reason):
@@ -274,6 +325,11 @@ def close(api, root, revision, reason):
 def step(api, root, s):
     stage = s["stage"]
     revision = s["revision"]
+    deadline = s["scope"].get("deadline_epoch")
+    if deadline and deadline <= time.time() and stage != "running":
+        return close(api, root, revision, "project deadline reached")
+    if stage == "survey" and s["scope"].get("literature_queries") and not s.get("search"):
+        return retrieve(root, s)
     if stage == "running":
         state = api.apply(root, "reconcile", {"revision": revision})
         if state["stage"] != "running":
@@ -306,13 +362,20 @@ def step(api, root, s):
         if not item or not item["ready"]:
             api.apply(root, "workspace", {"revision": revision})
             return
+    if stage == "audit" and s.get("matrix") and s["batches"][-1]["status"] == "success":
+        index = api.matrix.coverage(s)["next_index"]
+        if index is not None and not any(row["mode"] == "ablation" and row["index"] == index
+                                         for row in s["matrix"]["rows"]):
+            batch = api.matrix.next_batch(root, s)
+            if batch["kind"] == "full":
+                with locked(root, revision) as current:
+                    current["stage"] = "full"
+                    api.batch_event(root, current, batch)
+                return
     if stage == "compile":
         return paper.compile_step(api, root, s)
     if s["driver"]["calls"] >= s["mandate"]["model_calls"]:
         return close(api, root, revision, "Codex call limit reached")
-    deadline = s["scope"].get("deadline_epoch")
-    if deadline and deadline <= time.time():
-        return close(api, root, revision, "project deadline reached")
     if stage == "write":
         api.check_writing(root, s)
     if stage == "implement":
@@ -356,9 +419,15 @@ def supervise(api, root, once=False):
             raise ValueError("another supervisor is active") from exc
         s = load(root)
         require(s.get("mandate"), "enroll with start before supervising")
-        if s["status"] == "active":
+        if s["status"] == "active" and s["mode"] == "auto" and not s["pending_decision"]:
+            if s["stage"] == "running":
+                api.apply(root, "reconcile", {"revision": s["revision"]})
+                s = load(root)
             health = doctor(root, s)
-            require(health["ok"], "failed preflight: " + ", ".join(health["missing"]))
+            if not health["ok"]:
+                with locked(root, s["revision"]) as current:
+                    current.update(status="paused", reason="failed preflight: " + ", ".join(health["missing"]))
+                return api.apply(root, "report")
         while True:
             s = load(root)
             if s["status"] != "active" or s["mode"] != "auto" or s["pending_decision"]:
@@ -372,13 +441,19 @@ def supervise(api, root, once=False):
             try:
                 require(shutil.disk_usage(root).free >= s["scope"].get("min_free_bytes", 0), "low disk reserve")
                 step(api, root, s)
-            except (ValueError, OSError, KeyError, TypeError, IndexError, subprocess.SubprocessError) as exc:
+            except (ValueError, OSError, KeyError, TypeError, IndexError, RuntimeError, ImportError,
+                    AttributeError, StopIteration, subprocess.SubprocessError) as exc:
                 with locked(root) as current:
                     if current["status"] != "active" or current["pending_decision"]:
                         break
                     driver = current["driver"]
                     driver["failures"] += 1
-                    driver.update(error=type(exc).__name__ + ": " + str(exc)[:300],
+                    detail = str(exc)[:300]
+                    try:
+                        safe_input(detail)
+                    except ValueError:
+                        detail = "redacted failure, inspect inputs locally"
+                    driver.update(error=type(exc).__name__ + ": " + detail,
                                   retry_after=time.time() + 10 * 2 ** min(driver["failures"] - 1, 2))
                     if driver["failures"] >= 3:
                         current.update(status="paused", reason="Repeated failures. Inspect inputs and reconcile.")
@@ -386,7 +461,7 @@ def supervise(api, root, once=False):
                     break
                 continue
             after = load(root)
-            if after["stage"] in ("done", "write", "conclude") or after["status"] != "active":
+            if after["stage"] != s["stage"] or after["status"] != "active":
                 api.apply(root, "report")
             if once:
                 break

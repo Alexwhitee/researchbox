@@ -18,7 +18,7 @@ import json, sys
 from pathlib import Path
 if 'login' in sys.argv: sys.exit(0)
 if '--help' in sys.argv:
-    print('--output-schema --output-last-message --ephemeral --sandbox')
+    print('--output-schema --output-last-message --ephemeral --sandbox --ignore-user-config')
     sys.exit(0)
 assert '--ephemeral' in sys.argv
 sys.stdin.read()
@@ -30,6 +30,7 @@ out.write_text(json.dumps(dict(payload=json.dumps({'event':'survey'}), files=['l
     executable.chmod(0o755)
     import os
     monkeypatch.setenv("PATH", str(tmp_path)+os.pathsep+os.environ["PATH"])
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     enroll(tmp_path)
     result = workflow.apply(tmp_path, "supervise")
     assert result["target_met"] and result["driver"]["calls"] == 1
@@ -69,3 +70,46 @@ def test_driver_lock(tmp_path):
         fcntl.flock(lock, fcntl.LOCK_EX)
         with pytest.raises(ValueError, match="another supervisor"):
             workflow.apply(tmp_path, "supervise")
+
+
+def test_public_queries_are_opt_in_and_original_bundle_is_protected(tmp_path, monkeypatch):
+    from scenario import ideas
+    import subprocess
+    import json
+    enroll(tmp_path, scope={"literature_queries": ideas.QUERIES})
+    def offline(args, cwd, env, **kwargs):
+        assert args[args.index("--provider-order")+1] == "crossref"
+        assert set(env) == {"HOME", "PATH", "LANG"}
+        assert json.loads((cwd/"queries.json").read_text()) == ideas.QUERIES
+        ideas.pool(cwd, "bundle", ideas.QUERIES)
+        return subprocess.CompletedProcess(args, 0)
+    monkeypatch.setattr(subprocess, "run", offline)
+    supervisor.step(workflow, tmp_path, load(tmp_path))
+    state = load(tmp_path)
+    assert state["driver"]["calls"] == 0
+    with pytest.raises(ValueError, match="protected"):
+        supervisor.publish(tmp_path, tmp_path, state, [state["search"]["path"]], {"ideas":"ideas","literature":"literature"})
+
+
+def test_preflight_persists_blocker_and_never_spends(tmp_path, monkeypatch):
+    enroll(tmp_path)
+    monkeypatch.setattr(supervisor, "doctor", lambda *a: dict(ok=False, missing=["login"]))
+    status = workflow.apply(tmp_path, "supervise")
+    assert status["status"] == "paused" and "login" in status["termination_reason"]
+    assert status["driver"]["calls"] == 0
+    workflow.apply(tmp_path, "stop")
+    assert workflow.apply(tmp_path, "supervise")["status"] == "stopped"
+
+
+def test_three_failed_calls_need_explicit_recovery(tmp_path, monkeypatch):
+    enroll(tmp_path)
+    monkeypatch.setattr(supervisor, "doctor", lambda *a: dict(ok=True, missing=[]))
+    monkeypatch.setattr(supervisor, "invoke", lambda *a, **kw: (dict(event="not-permitted"), []))
+    from workflow_state import locked
+    for i in range(3):
+        with locked(tmp_path) as state:
+            state["driver"]["retry_after"] = 0
+        status = workflow.apply(tmp_path, "supervise", dict(once=True))
+        assert status["driver"]["calls"] == i+1
+    assert status["status"] == "paused" and not status["target_met"]
+    assert workflow.apply(tmp_path, "resume")["driver"]["failures"] == 0

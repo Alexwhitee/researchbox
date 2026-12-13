@@ -1,5 +1,5 @@
 """A registered batch schedule. Derive coverage from receipts, never from the plan's status fields."""
-from workflow_state import artifact, digest, local, read, require, verify
+from workflow_state import artifact, digest, read, require, verify
 
 
 def register(root, s, plan, data):
@@ -104,8 +104,13 @@ def bind(root, s, data):
     verify(root, matrix["plan"])
     for entry in matrix["batches"]:
         if entry["jobs"][0]["card_id"] == data["jobs"][0]["card_id"]:
+            optional = any(r["card"] == entry["jobs"][0]["card_id"] and r["requirement"] == "optional"
+                           for r in matrix["rows"])
+            require(data["kind"] == entry["kind"] or
+                    (entry["kind"] == "full" and optional and data["kind"] == "supplement"),
+                    "only pre-registered optional cards can supplement")
             require(all(data.get(k) == entry.get(k) for k in
-                        ("kind", "jobs", "gpu", "sources", "data", "split", "evaluation_units", "comparison")),
+                        ("jobs", "gpu", "sources", "data", "split", "evaluation_units", "comparison")),
                     "batch differs from registered matrix")
             for row in matrix["rows"]:
                 if row["card"] == entry["jobs"][0]["card_id"]:

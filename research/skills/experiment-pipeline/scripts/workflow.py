@@ -715,6 +715,8 @@ def repair(root, s, data):
             "rebuild only generated code after targeted repairs")
     attempts[kind] += 1
     change(root, s, dict(kind="code", reason=data["reason"]), source="scope")
+    if s.get("mandate"):
+        s["stage"] = "implement"
     log(s, "repair", "scope", kind, data["reason"], key)["issue"] = data["issue"]
 
 
@@ -826,10 +828,12 @@ def status(s):
     delivery = s.get("delivery_type", "draft" if "draft" in s["artifacts"] else "report") if finished else None
     goal = "draft" if s["target"] == "auto" else s["target"]
     met = delivery == goal and (delivery != "draft" or "draft" in s["artifacts"])
+    if delivery == "review_ready":
+        met = met and bool(s.get("quality", {}).get("report")) and "pdf" in s["artifacts"]
     out.update(delivery_type=delivery, target_met=met, termination_reason=s.get("reason") if finished or
-               s["status"] in ("stopped", "recovery_required") else None,
+               s["status"] in ("stopped", "paused", "recovery_required") else None,
                remaining_work=[] if met else [goal], recovery_action=None if met else s.get("reason") or next_action,
-               quality_status="passed" if delivery == "review_ready" else
+               quality_status="passed" if delivery == "review_ready" and met else
                "draft_only" if delivery == "draft" else "unverified")
     if s.get("quality"):
         out["review_progress"] = dict(version=s["quality"]["version"], completed=len(s["quality"]["reviews"]),
@@ -1088,6 +1092,7 @@ def apply(root, cmd, data=None, batch=None):
             require(s["status"] == "paused" and not s.get("grant") and not s["pending_decision"],
                     "pause and reconcile before changing authority")
             new = limits(data.get("limits", s["budget"]["limits"]))
+            require(not s.get("mandate") or not new["api_cost"], "unsupported metered service")
             require(all(new[k] >= v for k, v in s["budget"]["consumed"].items()), "already consumed")
             if "scope" in data:
                 change(root, s, dict(kind="resources", scope=data["scope"], reason=data["reason"], invalidate_trial=True))

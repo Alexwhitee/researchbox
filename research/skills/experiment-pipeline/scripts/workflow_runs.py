@@ -306,6 +306,8 @@ def prepare(root, s, data):
     evaluator = fixed or (s["comparisons"][pilot_evaluator] if pilot_evaluator else None)
     snap = snapshot(root, data["sources"], source_root, evaluator["evaluator"] if evaluator else ())
     if s.get("mandate"):
+        if s["target"] == "review_ready" and kind in FORMAL:
+            require(s.get("matrix") and s["protocol"].get("statistics"), "register matrix and statistics")
         require(set(snap["files"]) <= set(scope.get("sources", []) + scope.get("commands", [])),
                 "source outside authorized files")
     gpu = data.get("gpu", False)
@@ -580,7 +582,7 @@ def settle(s, batch, job, duration):
 
 def cancel_pending(s, batch):
     for j in batch["jobs"]:
-        if j["status"] == "pending":
+        if j["status"] == "pending" and j.get("runtime") != "unknown":
             if batch["status"] == "running":
                 settle(s, batch, j, 0)
             j["status"] = "cancelled"
