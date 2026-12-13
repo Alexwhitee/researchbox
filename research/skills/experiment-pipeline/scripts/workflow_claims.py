@@ -67,3 +67,18 @@ def check_quantities(sentence, effect):
             math.isfinite(n) and (n == value or (value != 0 and "e" not in literal
                                                 and round(n, places) == value))
             for n in allowed), f"numeric claim {literal} does not match the registered quantity or unit")
+
+
+def check_meaning(sentence, effect):
+    text = CITATION.sub(" ", sentence).casefold()
+    if "candidate" in effect:
+        inc = re.search(r"\b(increase[sd]?|raise[sd]?|rose|higher)\b|提高|升高|增加|上升", text)
+        dec = re.search(r"\b(decrease[sd]?|reduce[sd]?|fell|lower)\b|下降|降低|减少", text)
+        require(not (inc and effect["candidate"] <= effect["baseline"] or
+                     dec and effect["candidate"] >= effect["baseline"]), "direction contradicts evidence")
+    require(not re.search(r"\b(all|every|any) (datasets?|settings?|benchmarks?)\b|universally|"
+                          r"eliminates? errors|所有数据集|全部场景|任何条件|消除错误", text),
+            "unverified generalization")
+    require(not re.search(r"\b(causes?|causal(?:ly)?)\b|因果|导致", text), "unsupported causal inference")
+    if re.search(r"\bsignificant(?:ly)?\b|显著", text):
+        require(effect.get("outcome") == "supported", "unverified statistical significance")

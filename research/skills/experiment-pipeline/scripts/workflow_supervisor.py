@@ -124,6 +124,10 @@ def prompt(api, root, s):
             "Plan event must include matrix, an ordered list of batch events (omit id and event). One card per "
             "dataset, configuration and baseline, all seeds in its batch. Set card requirement to required, "
             "conditional (when_success dependency) or optional. Use one combined trial then full batches. "
+            "For review_ready register protocol.statistics with method paired_bounded_mean, lower, upper "
+            "(known bounds on each arm), minimum (positive), alpha (0.05), comparisons (family size), "
+            "independence (justification). Use independent unit_id records. Every metrics.json must include "
+            "observations: [{unit_id, candidate, baseline}] for all units plus mean primary metric and baseline. "
             f"Permitted events: {ALLOWED.get(s['stage'])}. Skill directory: {tasks.SKILLS}. "
             + json.dumps(context, ensure_ascii=False) + "\n"
             + (guide / "continuous-workflow.md").read_text(encoding="utf-8"))

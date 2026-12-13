@@ -25,6 +25,7 @@ import run_manifest as runner
 import validate_cards as cards
 import workflow_workspace as workspaces
 import workflow_matrix as matrix
+import workflow_statistics as stats
 
 TRIAL = ("smoke", "pilot", "trial")
 FORMAL = ("full", "supplement")
@@ -392,6 +393,9 @@ def prepare(root, s, data):
         spec["fallback_policy"] = policy["decision"]
     file_hash.finish()
     spec.update(dataset_hash=dataset_hash, data_identity=identity, units=units, checked_units=checked_units)
+    if s["protocol"].get("statistics"):
+        require(ids and (kind in TRIAL or checked_units), "need independent unit IDs for automatic verification")
+        spec.update(statistics=s["protocol"]["statistics"], metric=s["protocol"]["metric"])
     if ids:
         spec["unit_count"] = len(ids)
         spec["selection"] = freeze_selection(root, batch_id, ids)
@@ -482,6 +486,7 @@ def validate_result(root, batch, job, result, file_hash=None):
     require(obj["split"] == batch["split"] and type(obj["n"]) is int and obj["n"] > 0
             and type(obj.get("seed")) is type(job["seed"]) and obj.get("seed") == job["seed"],
             "wrong split, seed or sample count")
+    stats.check(root, batch, obj)
     card = read(verify(root, job["card"], file_hash))
     if job.get("paired"):
         require(job["paired"] == card["workflow"]["paired"], "paired plan changed")

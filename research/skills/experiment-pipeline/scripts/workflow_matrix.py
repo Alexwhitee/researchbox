@@ -53,6 +53,13 @@ def register(root, s, plan, data):
         if claim["primary"] and s["target"] != "pilot":
             require(any(r["claim"] == claim["id"] and r["requirement"] == "required"
                         and batches[r["index"]]["kind"] == "full" for r in rows), "missing main comparison")
+    if s["target"] == "review_ready":
+        import workflow_statistics
+        rule = s["protocol"].get("statistics")
+        workflow_statistics.validate(rule)
+        require(not s["protocol"].get("formal") and rule["comparisons"] >= len(
+            [c for c in cards.values() if c["evidence_label"] == "FORMAL_CLAIM_EVIDENCE"]),
+            "register all formal comparisons")
     s["matrix"] = dict(plan=artifact(root, s["plan"]), batches=batches, rows=rows, roles=roles)
 
 

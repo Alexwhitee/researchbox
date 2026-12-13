@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from workflow_claims import check_quantities
+from workflow_claims import check_quantities, check_meaning
 from workflow_evidence import evaluate as evaluate, metric, rows, verify_evidence
 from workflow_state import artifact, local, read, require, verify
 
@@ -122,6 +122,9 @@ def protocol(data):
     for key in ("min_delta", "stop_delta"):
         require(type(data.get(key)) in (int, float) and math.isfinite(data[key]), "invalid effect threshold")
     require(data["min_delta"] > data["stop_delta"], "overlapping pilot thresholds")
+    if "statistics" in data:
+        import workflow_statistics
+        workflow_statistics.validate(data["statistics"])
     rules = data.get("formal", {})
     require(isinstance(rules, dict), "formal criteria must be keyed by claim")
     for rule in rules.values():
@@ -245,6 +248,7 @@ def finish_draft(root, s, data):
             if item["restricted"]:
                 require(" ".join(row["text"].split()).rstrip(".。") == " ".join(item["wording"].split()).rstrip(".。"),
                         "use the exact restricted wording")
+            check_meaning(row["text"], item["effect"])
             supported.add(cid)
         require(supported, "no supported results in draft")
         if s["sufficient"]:

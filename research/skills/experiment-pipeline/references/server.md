@@ -43,3 +43,13 @@ python "$W" supervise --project "$P"
 新监督课题取得实验预算后在 plan 事件传 `matrix`，即按依赖顺序排列的 batch 对象数组，省略 id 和 event。每张卡用一个数据集、一个对照和一份配置，在同一批列全种子。每个主论断至少有一个 required 正式对照。给卡添加 `requirement`，取 required、conditional 或 optional。conditional 的 `when_success` 必须是已声明的依赖卡。条件未触发及 optional 默认不派发。不同适用条件分批。推荐一个 trial 批次，再依次 full。把所有程序和配置逐文件列入授权 sources 或 commands。输入路径、卡、命令和种子会核对。程序在审计后自动派发后续必做批次，消融还受主结果门控。证据不足需要新的卡时重新登记协议，不能在原矩阵内临时增删。
 
 scope.queue_seconds 表示允许 GPU 作业从派发到领取的等待时间，绝对截止和每项 timeout_seconds 同时生效。scope.min_free_bytes 用作调度前磁盘余量检查。训练续跑仅适用于单任务批次。设置 max_steps 和对应命令参数，传入 `{checkpoint}`（首次为 none）和 `{output}`。脚本在输出目录保存 model.bin、rng.json 和最后写入的 checkpoint.json，其中 seed、step、data、source、model、rng 分别绑定种子、已完成步数、数据、代码快照、模型及随机状态的 SHA-256。恢复时校验版本、前进步数和文件，按完整新任务预留，不推断模型内部是否正确恢复。缺失回执须先对账。
+
+## 可复算的统计协议
+
+首版自动送审仅接受预先有界且使用独立配对单位的均值比较。其他研究设计可走独立审计、人工工作流或初稿目标。举例，已知分数在 0 至 1 之间，最小实际效应为 0.05，两项预设对照，protocol 中声明如下字段。
+
+```json
+{"statistics":{"method":"paired_bounded_mean","lower":0,"upper":1,"minimum":0.05,"alpha":0.05,"comparisons":2,"independence":"每个受试者一对观测，受试者独立，实验条件相同"}}
+```
+
+每个输入有唯一 unit_id。每个 metrics.json 除 split、seed、n、主指标及 baseline 均值外，提供 observations 数组，逐项含 unit_id、candidate、baseline。当前协议不允许丢弃、重复独立单位或事后排除。按独立单位先平均重复种子，按预登记比较数校正 Hoeffding 区间。只有下界达到实际效应阈值才支持主张，上界小于零为反向证据，其余为证据不足。独立性、方法适配性与对照公平性仍需审查。该方法不适用于无界指标或相关样本。区间与判定保存在 evidence_scope 的 metric 字段中。

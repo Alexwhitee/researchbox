@@ -182,6 +182,8 @@ def resolve(root, claim, proof, registered, bind):
             require(math.isclose(metric(obj, key), math.fsum(values) / len(values)), "wrong seed mean")
         require(all(key in registered[p]["metrics"] for p in used), "metric outside the frozen card")
         require(not any(registered[p]["paired"] for p in used), "paired job requires a comparison report")
+    datasets = {(registered[p]["data"] or {}).get("sha256") for p in used}
+    require(int(claim["n_datasets"] or 0) == len(datasets), "dataset count differs from verified coverage")
     seeds = {registered[p]["seed"] for p in used}
     require(0 < int(claim["n_seeds"] or 0) == len(seeds), "seed count differs from verified coverage")
     return name, used, key, formal_effect(root, registered, used, key, pair), pair is not None
@@ -198,6 +200,9 @@ def assess(root, state, row, claim, proof, registered, warnings, bind):
     eligible = row["status"] in ("open", "restricted")
     if eligible:
         path, used, key, effect, row["paired"] = resolve(root, claim, proof, registered, bind)
+        if state.get("protocol", {}).get("statistics"):
+            import workflow_statistics
+            effect = workflow_statistics.interval(root, used, effect, state["protocol"]["statistics"], key)
         sources.append(dict(bind(path), key=key))
         for source in sorted(used - {path}):
             rule = registered[source]["criterion"] or {}
