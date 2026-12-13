@@ -770,6 +770,8 @@ def status(s):
                remaining_work=[] if met else [goal], recovery_action=None if met else s.get("reason") or next_action,
                quality_status="passed" if delivery == "review_ready" else
                "draft_only" if delivery == "draft" else "unverified")
+    if "mandate" in s:
+        out.update(driver=s["driver"], mandate=s["mandate"])
     out["evidence_scope"] = evidence_scope(s)
     if not out["evidence_scope"]["valid"]:
         out["writable"] = {}
@@ -954,6 +956,15 @@ def apply(root, cmd, data=None, batch=None):
     require(isinstance(data, dict), "expected JSON object")
     safe_input(data)
     require(find_project(root) in (None, root), "use the managed project root")
+    if cmd in ("doctor", "start", "supervise"):
+        import workflow_supervisor as supervisor
+        if cmd == "doctor":
+            return supervisor.doctor(root, load(root) if (root / STATE).exists() else None)
+        if cmd == "start":
+            state = supervisor.start(sys.modules[__name__], root, data)
+            if data.get("prepare_only"):
+                return state
+        return supervisor.supervise(sys.modules[__name__], root, data.get("once", False))
     if cmd == "task" and data.get("kind") == "read":
         return tasks.snapshot(root, data, load(root)["revision"])
     if cmd == "dispatch":
@@ -1038,19 +1049,23 @@ def apply(root, cmd, data=None, batch=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("cmd", choices=["init", "status", "check", "record", "decide", "dispatch",
+    parser.add_argument("cmd", choices=["start", "supervise", "doctor", "init", "status", "check", "record", "decide", "dispatch",
                                         "pause", "stop", "resume", "report", "workspace", "mode", "task", "upgrade", "authorize", "reconcile", "layout-init",
                                         "layout-check", "_run"])
     parser.add_argument("--project", type=Path, required=True)
     parser.add_argument("--batch")
     parser.add_argument("--run-id")
     parser.add_argument("--revision", type=int)
+    parser.add_argument("--once", action="store_true")
     parser.add_argument("--cancel", action="store_true")
     args = parser.parse_args()
     try:
         if args.cmd == "_run":
             return 0 if runs.worker(args.project.resolve(), args.batch, args.run_id) else 1
-        data = json.load(sys.stdin) if args.cmd in ("init", "record", "decide", "check", "mode", "task", "authorize") else {}
+        data = json.load(sys.stdin) if args.cmd in ("start", "init", "record", "decide", "check", "mode", "task", "authorize") else {}
+        if args.once:
+            require(args.cmd in ("start", "supervise"), "--once applies to start/supervise")
+            data["once"] = True
         if args.revision is not None:
             data["revision"] = args.revision
         if args.cancel:
@@ -1058,7 +1073,7 @@ def main():
             data["cancel"] = True
         result = apply(args.project, args.cmd, data, args.batch)
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
-        if args.cmd in ("layout-init", "layout-check") and not result["ok"]:
+        if args.cmd in ("layout-init", "layout-check", "doctor") and not result["ok"]:
             return 2
         return 0
     except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, RuntimeError, ImportError,

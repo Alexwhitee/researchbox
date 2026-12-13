@@ -9,3 +9,25 @@
 - 仓库安装器 `--verify` 只读检查指定包的模块、技能、模板及运行入口，按包报告版本摘要。升级先在新目录试装。
 
 `reconcile` 仅对账，保留人工暂停。用 `status` 的 `delivery_type`、`target_met`、`termination_reason`、`remaining_work`、`quality_status` 和实际文件判定目标。普通 `change` 不可增加限额。操作者明确追加额度时，先暂停并结算活动批次，再调用 `authorize`，输入完整 limits、reason 及可选完整 scope。监督程序不得把模型建议转成操作者指令。
+
+## 新建服务器任务
+
+只在用户明确委托持续科研且具备固定费用的 Codex 使用权限时使用 `start`。从方向、目标和资源生成下列启动输入。`model_calls` 是调用次数上限，默认 100。按量付费且缺少外部硬限额时禁止启用。仅把可供模型阅读的材料放入工作目录，scope.materials 为额外的相对路径清单。不要存入密钥。
+
+```bash
+W="$HOME/.agents/skills/experiment-pipeline/scripts/workflow.py"
+P="$HOME/research/project"
+python "$W" doctor --project "$P"
+python "$W" start --project "$P" <<'JSON'
+{"goal":"核查已有排序方法的主要差异","publication":"英文综述准备材料","billing":"fixed","target":"survey","model_calls":8,"prepare_only":true}
+JSON
+python "$W" supervise --project "$P"
+```
+
+省略 `prepare_only` 会在前台开始运行。`--once` 只推进一次。已有空闲课题先切到 auto，再以 start 登记一次委托，沿用已有范围和目标。已登记的任务直接 supervise。自动服务只处理 auto，人工待决、暂停或停止会正常退出。显式 resume 后重新启动监督进程。不要使用定时 resume。
+
+真实受管计算在 Linux 安装 bubblewrap，使用独立的无特权账号和受限工作目录。为 Codex 配置仅允许工作目录写入的运行环境，不启用额外写权限、外部连接器或不受信任的 hooks。用 scope.commands 和 scope.sources 列全可创建的代码和配置。原始输入只读，作业环境隔离且默认断网。检查远端已有授权，禁止自动创建 SSH 或租赁资源。
+
+## 可选 systemd
+
+按课题复制 `assets/researchbox.service` 到用户服务目录，更改路径、解释器和环境，确保与预览时一致。执行 `systemctl --user daemon-reload` 后再按需 `systemctl --user enable --now researchbox.service`。开机及注销接续要求用户服务管理器持续可用，由服务器管理员配置。查看 `journalctl --user -u researchbox.service`。停用前先用工作流 pause 和 reconcile 核实作业。安装技能不会注册服务。
