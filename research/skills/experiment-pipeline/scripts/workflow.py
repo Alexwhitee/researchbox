@@ -946,7 +946,14 @@ def report(root, s):
                          f"{batch['id']} 共 {len(batch['jobs'])} 项，成本上限 {budget_text(batch['cost'])}。")
     atomic(local(root, layout.EVIDENCE_SCOPE),
            json.dumps(scope, ensure_ascii=False, allow_nan=False, indent=2) + "\n")
+    if s.get("mandate"):
+        driver = s["driver"]
+        lines.extend(["", "## 监督程序", "", f"Codex 已调用 {driver['calls']} 次，上限 {s['mandate']['model_calls']} 次。",
+                      driver.get("error", ""), f"尚缺必做项 {out.get('coverage', {}).get('remaining', '未登记')}。"])
     atomic(local(root, REPORT), "\n".join(lines) + "\n")
+    if s.get("mandate"):
+        import workflow_archive
+        workflow_archive.export(root, s, out)
 
 
 def control(root, s, cmd, data):
@@ -955,6 +962,8 @@ def control(root, s, cmd, data):
     if cmd == "resume":
         if s["status"] == "paused":
             s["status"] = "active"
+            if s.get("driver"):
+                s["driver"].update(failures=0, retry_after=0)
         runs.reconcile(root, s)
         if s.get("takeover"):
             require(s["stage"] != "running", "finish active jobs before resuming edits")
@@ -1022,6 +1031,11 @@ def apply(root, cmd, data=None, batch=None):
     require(isinstance(data, dict), "expected JSON object")
     safe_input(data)
     require(find_project(root) in (None, root), "use the managed project root")
+    if cmd in ("backup", "restore"):
+        import workflow_archive
+        if cmd == "backup":
+            return workflow_archive.backup(root, data)
+        return status(workflow_archive.restore(root, data))
     if cmd in ("doctor", "start", "supervise"):
         import workflow_supervisor as supervisor
         if cmd == "doctor":
@@ -1115,7 +1129,7 @@ def apply(root, cmd, data=None, batch=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("cmd", choices=["start", "supervise", "doctor", "init", "status", "check", "record", "decide", "dispatch",
+    parser.add_argument("cmd", choices=["backup", "restore", "start", "supervise", "doctor", "init", "status", "check", "record", "decide", "dispatch",
                                         "pause", "stop", "resume", "report", "workspace", "mode", "task", "upgrade", "authorize", "reconcile", "layout-init",
                                         "layout-check", "_run"])
     parser.add_argument("--project", type=Path, required=True)
@@ -1128,7 +1142,7 @@ def main():
     try:
         if args.cmd == "_run":
             return 0 if runs.worker(args.project.resolve(), args.batch, args.run_id) else 1
-        data = json.load(sys.stdin) if args.cmd in ("start", "init", "record", "decide", "check", "mode", "task", "authorize") else {}
+        data = json.load(sys.stdin) if args.cmd in ("backup", "restore", "start", "init", "record", "decide", "check", "mode", "task", "authorize") else {}
         if args.once:
             require(args.cmd in ("start", "supervise"), "--once applies to start/supervise")
             data["once"] = True

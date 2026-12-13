@@ -152,6 +152,12 @@ def save(root, s):
     if s.get("controls_version"):
         record = dict(revision=s["revision"], stage=s["stage"], status=s["status"], time=now(),
                       round=s["round"], state_digest=digest(s))
+        if s.get("driver"):
+            record.update(calls=s["driver"]["calls"], failures=s["driver"]["failures"],
+                          last_event=s["driver"].get("last_event"), error=s["driver"].get("error"))
+            previous = read(local(root, STATE)) if (root / STATE).exists() else {}
+            if any(previous.get(k) != s[k] for k in ("stage", "status", "round")):
+                write(local(root, f".researchbox/checkpoints/{s['revision']:09d}.json"), dict(s, checksum=digest(s)))
         write(local(root, f".researchbox/history/{s['revision']:09d}.json"), record)
     write(local(root, STATE), dict(s, checksum=digest(s)))
     log = local(root, "PIPELINE.md")

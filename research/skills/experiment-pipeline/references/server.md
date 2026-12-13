@@ -61,3 +61,22 @@ scope.queue_seconds 表示允许 GPU 作业从派发到领取的等待时间，�
 用 main.tex 本身制作稿件账本。文内使用 `\cite{key}`，含摘要、引言、相关工作、方法、实验、讨论、局限与结论。用 `\input{tables/results.tex}` 和 `\input{figures/results.tex}` 嵌入由复算结果生成的表与效果图。正文放在主文件，sections 保存分节导出。draft 事件给出 venue_source 和 citations，后者按键列出 source、doi、quote，并保留原来的完整性、统计、引用及账本检查。真实编译在独立临时环境执行。
 
 监督程序用四个独立只读上下文核验贡献、方法、复现、写作与合规。模拟审稿用 review-simulator 的问题账本和复审规则，按问题回到改稿、审计或实验设计。复审要求新的定位及原文引文。达返修上限仍有问题，或缺少材料时只交付已有成果。质量记录在 `outputs/experiment-pipeline/quality.json`。不会投稿、联系审稿人或代表作者声明真实同行评审。
+
+## 运行与灾备
+
+`status` 查询当前阶段、模式、等待作业、费用与剩余工作。`report` 生成交接、覆盖、统计、局限、资源和复现记录，`outputs/experiment-pipeline/delivery.json` 列出绑定的材料。`.researchbox/history` 保存版本流水，关键状态还会在 checkpoints 写带校验和的状态副本。单独的状态文件不含全部数据，不能直接覆盖线上状态。队列状态未知时不要清零余额或重复提交。
+
+完整备份在作业结算且没有未用授权时执行。不要把凭据放入课题目录。该接口只适用于没有链接工作树的专用课题目录，忽略隐藏文件和常见密钥文件。Git 仓库及关联工作树请在同一时间点另做文件系统快照。
+
+```bash
+printf '%s\n' '{"path":"/srv/backups/study-001"}' | python "$W" backup --project "$P" > /srv/backups/study-001.json
+```
+
+将返回的摘要和身份信息另存到可信位置。升级先停止服务、备份项目和旧技能，在新目录执行安装和核验。回退时保持课题和技能版本匹配。恢复前确认没有存活作业，保持原位置不存在，保留现场副本。在原路径执行以下命令。
+
+```bash
+python "$W" restore --project "$P" < /srv/backups/study-001.json
+python "$W" status --project "$P"
+```
+
+原路径绑定也用于核验回执中的绝对命令。恢复活动课题后保持暂停，先对照备份后的资源账单、实验及未决任务，再决定是否明确恢复。已停止的课题保持停止。默认不发外部通知。
