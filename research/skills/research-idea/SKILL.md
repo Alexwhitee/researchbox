@@ -41,6 +41,8 @@ metadata:
 - 可选：研究目标、时间与资源边界、审查轮数。
 - 产出：一份 Markdown 报告（默认 `docs/ideas/Research-Idea_<主题>_<时间戳>.md`），结构见 `references/report-template.md`。中间材料（检索记录、map、查新判定、审查记录）放在工作目录，不进入正式报告。
 
+为连续课题新建材料时，按 `workflow.py layout-check` 返回的 `paths.ideas` 建立工作记录，按 `artifacts.idea_report` 放置报告。续跑沿用已登记的工作目录。
+
 ## 核心流程
 
 完整调查使用 [工作记录与续跑](references/investigation.md)。由宿主读材料、作判断、调用本地脚本。快评跳过工作记录。不要把集成脚本或检索命令交给作者代跑。

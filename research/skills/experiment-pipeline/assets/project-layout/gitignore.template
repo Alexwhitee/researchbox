@@ -1,0 +1,14 @@
+# ResearchBox project layout template
+/.researchbox/
+/data/raw/
+/literature/pdfs/
+/runs/
+/outputs/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.cache/
+.venv/
+.ipynb_checkpoints/
+.DS_Store

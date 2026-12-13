@@ -68,6 +68,11 @@ def main() -> int:
         sample_repo.mkdir()
         write_repo(sample_repo)
         init_git_repo(sample_repo)
+        baseline = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=sample_repo, text=True).strip()
+        (sample_repo / "calling-head-only.txt").write_text("unrelated idea\n", encoding="utf-8")
+        subprocess.run(["git", "add", "calling-head-only.txt"], cwd=sample_repo, check=True)
+        subprocess.run(["git", "commit", "-m", "advance calling HEAD"], cwd=sample_repo, check=True,
+                       capture_output=True)
 
         spec = {
             "current_research": "improved-branch@abc1234",
@@ -92,6 +97,8 @@ def main() -> int:
                 str(sample_repo),
                 "--current-research",
                 "improved-branch@abc1234",
+                "--base-commit",
+                baseline,
                 "--output-dir",
                 str(output_dir),
                 "--variant-spec-json",
@@ -109,6 +116,8 @@ def main() -> int:
 
         payload = json.loads(result.stdout)
         workspace_root = Path(payload["workspace"]["workspace_root"])
+        if (workspace_root / "calling-head-only.txt").exists() or payload["workspace"]["base_sha"] != baseline:
+            raise AssertionError("the variant worktree did not start at the explicit baseline")
         if payload["executed_variant_count"] != 2:
             raise AssertionError("ai-research-explore did not execute the requested number of variants")
         if payload["workspace"]["mode"] != "worktree":

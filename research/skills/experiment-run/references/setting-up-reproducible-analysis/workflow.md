@@ -80,8 +80,8 @@ several seeds (see `stats-audit`).
 
 ### Step 4: Data provenance and immutability
 
-- Raw data is immutable. Put it under `data/raw/` and treat it as read-only. Every transform writes a new artifact
-  under `data/derived/`. Never edit raw data in place.
+- Treat the raw data directory as read-only. The ResearchBox defaults are `data/raw/` for inputs
+  and `data/processed/` for new derived artifacts. Use the registered paths in an existing project.
 - Record provenance: where each raw file came from, when, which version or query, and a checksum.
 
 ```bash

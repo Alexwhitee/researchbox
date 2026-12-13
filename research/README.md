@@ -1,6 +1,8 @@
 # research 包：E 实验证据链
 
 科研过程的一整套 skill：文献、精读、引用核查、实验规划与执行、结果审计与结论判断。面向 Claude Code 和 Codex。实验部分从 `experiment-pipeline` 进入。
+
+新课题可用 `layout-init` 建立目录模板，已有课题可按原路径接入。[科研课题目录与命名](skills/experiment-pipeline/references/project-layout.md)
 姊妹项目：`paper`（论文写作）、`thesis`（学位论文）、`presentation`（图表与汇报）；本项目按名称路由到它们，名单见 `external_skills.txt`。
 
 ## Skills

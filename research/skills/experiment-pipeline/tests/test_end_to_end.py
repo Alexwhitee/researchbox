@@ -66,6 +66,13 @@ def test_A27_clean_install(tmp_path):
                "--pack", "router", "--pack", "research", "--pack", "paper"]
     subprocess.run(command, cwd=tmp_path, check=True, capture_output=True)
     assert len(list(dest.glob("*/SKILL.md"))) == 32
+    layout = subprocess.run(
+        [sys.executable, "-I", str(dest / "experiment-pipeline/scripts/workflow.py"),
+         "layout-init", "--project", str(tmp_path / "layout")],
+        cwd=tmp_path, check=True, capture_output=True, text=True,
+    )
+    assert json.loads(layout.stdout)["ok"]
+    assert (tmp_path / "layout/data/splits/dataset-notes.md").is_file()
     scenario = dest / "experiment-pipeline/tests/scenario.py"
     result = subprocess.run([sys.executable, "-I", str(scenario), str(tmp_path / "project")],
                             cwd=tmp_path, text=True, capture_output=True)

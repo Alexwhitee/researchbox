@@ -77,7 +77,7 @@ def local(root, name):
     return full
 
 
-def atomic(path, text):
+def atomic(path, text, *, overwrite=True):
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8") as f:
         try:
@@ -89,7 +89,10 @@ def atomic(path, text):
             Path(f.name).unlink(missing_ok=True)
             raise
     try:
-        os.replace(f.name, path)
+        if overwrite:
+            os.replace(f.name, path)
+        else:
+            os.link(f.name, path)
     finally:
         Path(f.name).unlink(missing_ok=True)
 

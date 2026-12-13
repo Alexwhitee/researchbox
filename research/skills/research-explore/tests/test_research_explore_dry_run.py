@@ -101,12 +101,11 @@ def main() -> int:
             raise AssertionError("ai-research-explore emitted the wrong planned skill chain")
         if payload["variant_count"] != 8:
             raise AssertionError("ai-research-explore emitted the wrong variant_count")
-        if payload["workspace"]["mode"] != "worktree":
-            raise AssertionError("ai-research-explore did not allocate an isolated worktree for dry-run orchestration")
-        if Path(payload["workspace"]["workspace_root"]).resolve() == sample_repo.resolve():
-            raise AssertionError("ai-research-explore reused the original checkout during dry-run planning")
-        if payload["workspace"]["created_branch"] is not True:
-            raise AssertionError("ai-research-explore did not create an isolated experiment branch")
+        if payload["workspace"]["mode"] != "baseline" or payload["workspace"]["created_branch"]:
+            raise AssertionError("planning should inspect the baseline without allocating a worktree")
+        refs = subprocess.check_output(["git", "branch", "--list", "exp/*"], cwd=sample_repo, text=True)
+        if refs.strip():
+            raise AssertionError("planning created an experiment branch")
         if not payload["candidate_edit_targets"]:
             raise AssertionError("ai-research-explore failed to produce candidate edit targets")
         if not payload["invoked_stage_trace"]:
@@ -135,16 +134,6 @@ def main() -> int:
             raise AssertionError("ai-research-explore dry-run did not produce atomic decomposition output")
         if payload["fidelity_summary"]["unit_count"] <= 0:
             raise AssertionError("ai-research-explore dry-run did not surface implementation fidelity")
-
-        branch_check = subprocess.run(
-            ["git", "branch", "--list", payload["experiment_branch"]],
-            cwd=sample_repo,
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        if payload["experiment_branch"] not in branch_check.stdout:
-            raise AssertionError("ai-research-explore failed to create the expected experiment branch")
 
         for rel in ["CHANGESET.md", "TOP_RUNS.md", "status.json"]:
             if not (output_dir / rel).exists():

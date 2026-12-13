@@ -13,7 +13,7 @@ PACKS = ("router", "research", "paper", "thesis", "presentation")
 AGENT_DIRS = {"claude": ".claude/skills", "codex": ".agents/skills"}
 WORKFLOW_TOOLS = {
     "experiment-pipeline": ("workflow.py", "workflow_policy.py", "workflow_state.py", "workflow_runs.py",
-                            "workflow_claims.py", "workflow_data.py", "workflow_evidence.py",
+                            "workflow_claims.py", "workflow_data.py", "workflow_evidence.py", "workflow_layout.py",
                             "contracts/ledger_map.py"),
     "experiment-plan": ("validate_cards.py",),
     "experiment-run": ("run_manifest.py", "shared/runtime_runner.py"),

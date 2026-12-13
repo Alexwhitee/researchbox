@@ -501,6 +501,7 @@ def run_execution_feasibility_pass(
     variant_matrix: Dict[str, Any],
     source_mapping: Dict[str, Any],
     executed_runs: Sequence[Dict[str, Any]],
+    run_probes: bool = True,
 ) -> Dict[str, Any]:
     resources = detect_resources(analysis_output_dir.parent)
     recommendations = recommend_strategy(resources)
@@ -512,11 +513,13 @@ def run_execution_feasibility_pass(
         surface_check("constructor-surface", analysis_data.get("constructor_candidates", [])[:4], optional=True),
         surface_check("forward-surface", analysis_data.get("forward_candidates", [])[:4], optional=True),
     ]
-    runtime_checks = [
-        import_probe_check(repo_path, source_mapping.get("target_location_map", [])),
-        constructor_probe_check(repo_path, source_mapping.get("target_location_map", [])),
-        short_run_check(executed_runs, variant_matrix),
-    ]
+    runtime_checks = []
+    if run_probes:
+        runtime_checks.extend([
+            import_probe_check(repo_path, source_mapping.get("target_location_map", [])),
+            constructor_probe_check(repo_path, source_mapping.get("target_location_map", [])),
+        ])
+    runtime_checks.append(short_run_check(executed_runs, variant_matrix))
     static_smoke = summarize_smoke(
         static_checks,
         ignored_blockers=("no-python-targets", "missing-constructor-surface", "missing-forward-surface"),

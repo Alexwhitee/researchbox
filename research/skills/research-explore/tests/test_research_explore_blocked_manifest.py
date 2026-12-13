@@ -100,6 +100,8 @@ def main() -> int:
                 str(sample_repo),
                 "--research-campaign-json",
                 str(campaign_path),
+                "--base-commit",
+                "HEAD",
                 "--output-dir",
                 str(output_dir),
             ],

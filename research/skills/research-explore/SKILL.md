@@ -29,7 +29,7 @@ Only when both are true:
 
 ## Core procedure
 
-For a managed project, inspect the repository read-only before G2. Even planning variants can create a worktree. Check `worktree` with `experiment-pipeline` before creating one. Use the managed trial path for execution. Standalone exploration commands below cannot authorize formal work or bypass project scope.
+For a managed project, inspect the repository read-only before G2. Use `experiment-pipeline workspace` before modifying an idea's code or configuration, and use the managed trial path for execution. Standalone exploration commands cannot authorize formal work or bypass project scope.
 
 Two loops. Outer: understand the repo, freeze task, dataset, evaluation and budget, preserve the author's ideas, map sources, gate ideas, decide whether the next experiment is worth running. Inner: one bounded candidate change or run, smoke-check, collect evidence, rank against the anchor, stop or return to the outer loop. Stop at explicit blockers, unclear scientific meaning, exhausted budget, a missing anchor or evaluation, or a human checkpoint.
 
@@ -38,8 +38,8 @@ Two loops. Outer: understand the repo, freeze task, dataset, evaluation and budg
 3. Build only the repo understanding the campaign needs (`paper-reproduction`, or `--include-analysis-pass`).
 4. Optionally run bounded, cache-first source lookup (local curated literature such as a Zotero export first, then seed sources and locators, then optional web lookup). It resolves sources; it is not an open-ended literature search (`literature-search` does that).
 5. Preserve the author's ideas, optionally add a few single-variable seed ideas, and rank with explicit gates and score breakdowns. If the top ideas are too close or cannot be decomposed into auditable units, stop for a checkpoint.
-6. Plan: `python scripts/orchestrate_explore.py --repo <repo> --current-research <branch@commit> --output-dir <dir> [--research-campaign-json <file> | --variant-spec-json <file>] [--include-analysis-pass]`. Without `--run-selected-variants` nothing is executed, but planning creates an isolated git worktree next to the repository (`.<repo>-explore-worktrees/`) and an `exp/...` branch, so the repository must be a Git worktree with a commit; tell the author before the first run.
-7. **Executing variants** (`--run-selected-variants`, `--max-executed-variants`, `--variant-timeout`) needs the author's explicit go-ahead after you state the variants, their cost and the stop conditions. Real training goes through `experiment-run` with `--lane explore`.
+6. Plan: `python scripts/orchestrate_explore.py --repo <repo> --current-research <branch@commit> --output-dir <dir> [--research-campaign-json <file> | --variant-spec-json <file>] [--include-analysis-pass]`. Planning inspects a temporary checkout of the baseline and creates no experiment branch. For an external research anchor, `--base-commit` pins the code baseline. It is required before execution.
+7. **Executing variants** (`--run-selected-variants`, `--max-executed-variants`, `--variant-timeout`) needs the author's explicit go-ahead after you state the variants, their cost and the stop conditions. Execution creates or reuses the selected idea's branch and worktree beside the repo. `--experiment-branch` sets an explicit name for that idea and baseline. Real training goes through `experiment-run` with `--lane explore`.
 8. Write the bundle (`scripts/write_outputs.py`) to `explore_outputs/` (`CHANGESET.md`, `TOP_RUNS.md`, `SCIENTIFIC_CHANGELOG.md`, `COMPARABILITY_REPORT.md`, `status.json`), plus `analysis_outputs/` and `sources/` when produced. Rank by real evidence first (command status, observed metrics, artifacts, smoke results), then by expected gain, cost and rollback ease.
 
 See: references/ai-research-explore-policy.md

@@ -7,17 +7,21 @@ import csv
 import json
 from pathlib import Path
 import sys
+from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from workflow_state import (STATE, artifact, atomic, digest, find_project, gates, load, local, locked, log,
-                            read, require, safe_input, verify)
+                            read, require, safe_input, save, verify)
 from workflow_policy import (changed_locations, check_action, check_writing, contract, covered, evaluate, finish_draft,
                              integrity_tool, limits, protocol, remaining, scope_check, validate_trial,
                              verify_evidence, verify_idea)
 from workflow_evidence import evidence_scope
+import workflow_comparison as comparison
+import workflow_layout as layout
 import workflow_runs as runs
+import workflow_workspace as workspaces
 
-REPORT = "outputs/experiment-pipeline/handoff.md"
+REPORT = layout.REPORT
 NEXT = {"survey": "research-idea: position and pool", "choose": "choose direction",
         "investigate": "research-idea: investigate selected candidate and check report",
         "plan": "paper contract, experiment-plan and read-only inventory",
@@ -50,6 +54,8 @@ def initialize(root, s, data):
              budget=dict(limits=limits(data.get("limits", {})), consumed=limits({}), reserved=limits({})),
              scope=scope_check(data.get("scope", {})), pilot_only=False)
     require(s["paper"] in ("paper", "thesis"), "unknown paper type")
+    if "base_commit" in data:
+        s["base_commit"] = workspaces.commit(root, data["base_commit"])
     log(s, "start", "human", target, s["goal"])
     if data.get("import_contract"):
         s["artifacts"]["contract"] = artifact(root, data["import_contract"])
@@ -78,7 +84,7 @@ def choose(root, s, choice, data, preview):
             and len({choice, *ordered}) == len(ordered) + 1
             and set(ordered) <= set(preview["candidates"]), "invalid direction or backup list")
     folder = local(root, s["idea_dir"])
-    state = read(folder / "idea-state.json")
+    state = read(local(folder, "idea-state.json"))
     require(pool_identity(state) == preview["pool"], "candidate pool changed")
     if data.get("accept_trial") is True:
         require(preview.get("trial_seconds") == 900, "trial not offered")
@@ -87,6 +93,14 @@ def choose(root, s, choice, data, preview):
             idea_run.apply(folder, "decide", dict(candidate_id=item["id"], action="park",
                            reason=f"prioritize {choice}", restart="explicit backup or new G1 selection"))
     s.update(selected_idea=choice, backup_ideas=ordered, stage="investigate")
+    s.pop("fallback_policy", None)
+    if "fallback_budget" in data:
+        cap = limits(data["fallback_budget"])
+        require(not data["fallback_budget"].keys() - {"wall_seconds", "gpu_seconds"} and ordered
+                and cap["wall_seconds"] > 0, "approve a candidate order and positive fallback trial budget")
+        s["fallback_policy"] = dict(order=ordered.copy(), pool=preview["pool"], limits=cap,
+                                    decision=s["decisions"][-1]["id"])
+        s["decisions"][-1]["fallback_policy"] = s["fallback_policy"]
     if data.get("accept_trial") is True:
         s["budget"]["limits"]["wall_seconds"] = 900
         s["pilot_only"] = True
@@ -96,6 +110,25 @@ def choose(root, s, choice, data, preview):
 def pool_identity(state):
     return digest([(i["id"], {k: i["idea"][k] for k in ("question", "mechanism", "hypothesis")})
                    for i in state["pool"]])
+
+
+def artifact_inputs(root, s, data, **fields):
+    """Choose paths for omitted artifact fields while preserving registered references."""
+    inputs = data.copy()
+    defaults = None
+    for field, role in fields.items():
+        if field in inputs:
+            continue
+        registered = s.get(role) if role in ("idea_dir", "plan") else s["artifacts"].get(role, {}).get("path")
+        if role == "baseline":
+            registered = (comparison.active(s) or {}).get("baseline", {}).get("path")
+        if registered is None:
+            if defaults is None:
+                defaults = layout.defaults_for(root)
+            registered = defaults[role]
+            layout.project_path(root, registered, "directory" if role == "idea_dir" else "file")
+        inputs[field] = registered
+    return inputs
 
 
 def resources(root, s, choice, data, preview, automatic):
@@ -111,12 +144,20 @@ def resources(root, s, choice, data, preview, automatic):
         s["scope"] = scope_check(data["scope"])
     s["resource_confirmation"] = "verified_scope_only" if automatic else "author_inventory"
     if not preview["ready"] or choice == "ready":
+        if s.get("fallback_policy") and s["selected_idea"] in s["fallback_policy"]["order"]:
+            s["stage"] = "plan"
+            pause_idea(s, "候补所需资源或实施范围尚未确认。")
+            return
         finish(s, "已保留方案。补齐必要资源或明确实施范围后，从资源盘点继续。")
         return
     if "implement" in s["scope"].get("forbid", []) or (automatic and s["scope"].get("implement") is not True):
         finish(s, "尚无实施授权。明确允许修改的代码和配置后，从资源盘点继续。")
         return
     if choice == "trial" and remaining(s)["wall_seconds"] <= 0:
+        if s.get("fallback_policy") and s["selected_idea"] in s["fallback_policy"]["order"]:
+            s["stage"] = "plan"
+            pause_idea(s, "候补试跑的课题预算不足。")
+            return
         finish(s, "已保留实验方案。明确可用设备和试跑时间上限后，从资源盘点继续。")
         return
     s.update(implementation=True, trial_allowed=choice == "trial", stage="implement")
@@ -206,7 +247,7 @@ def decide(root, s, data, automatic=False):
 def register_pool(root, s, data):
     import idea_run
     folder = local(root, data["idea_dir"])
-    state = read(folder / "idea-state.json")
+    state = read(local(folder, "idea-state.json"))
     result = idea_run.apply(folder, "status", {})
     require(result["next"] != "position", "complete research positioning first")
     ids = [i["id"] for i in state["pool"] if result["candidates"].get(i["id"], {}).get("action") != "retire"]
@@ -226,6 +267,17 @@ def register_plan(root, s, data):
     require(s.get("idea_dir") or "contract" in s["artifacts"], "select an idea or import a verified contract")
     if s.get("idea_dir"):
         verify_idea(root, s)
+    if "depends_on" in data:
+        dependency = data["depends_on"]
+        key = workspaces.idea_key(s, dependency["idea_id"])
+        entry = s.get("workspaces", {}).get(key)
+        require(entry and entry["ready"] and key != workspaces.idea_key(s), "unknown dependency workspace")
+        commit = workspaces.commit(root, dependency["commit"])
+        require(workspaces.git(root, "merge-base", "--is-ancestor", commit, entry["branch"], optional=True)
+                is not None, "dependency commit does not belong to its registered branch")
+        s["idea_base"] = commit
+    else:
+        s.pop("idea_base", None)
     s["artifacts"]["contract"] = artifact(root, data["contract"])
     inventory = artifact(root, data["inventory"])
     s["artifacts"]["inventory"] = inventory
@@ -264,7 +316,13 @@ def batch_event(root, s, data):
         require(s["stage"] == kind and kind in runs.FORMAL, "formal checks not satisfied")
     spec = runs.prepare(root, s, data)
     if kind in runs.TRIAL:
+        if not runs.fallback_covered(s, spec):
+            pause_idea(s, "候补共享额度不足，已保留候补顺序。")
+            return
         if not covered(s, spec["cost"]):
+            if spec.get("fallback_policy"):
+                pause_idea(s, "课题剩余预算不足以派发候补试跑。")
+                return
             finish(s, "试跑上限超出余额。可缩短试跑或更新资源盘点。")
             return
         grant = log(s, "trial", "scope", spec["id"], "符合已授权的试跑范围。", digest(spec))
@@ -276,12 +334,18 @@ def batch_event(root, s, data):
 def review_trial(root, s, data):
     b = s["batches"][-1]
     s["checks"].pop("pilot", None)
+    s["checks"].pop("pilot_evaluator", None)
     if b["status"] != "success":
+        if workspaces.required(s) or s.get("fallback_policy"):
+            pause_idea(s, "试跑异常。先核对退出码、运行日志和数据。")
+            return
         finish(s, "试跑失败。先核对退出码、运行日志和数据，定位原因后再考虑重试。")
         return
     verify(root, b["data"])
-    runs.check_snapshot(root, b["snapshot"])
+    runs.check_batch_source(root, s, b)
+    comparison.check(root, s, b)
     outcome = validate_trial(root, s, b, data)
+    comparison.record_result(root, s, b, outcome)
     log(s, "trial", "host", outcome, data["reason"], b["fingerprint"])
     s["checks"]["smoke"] = b["snapshot"]["sha256"]
     s["checks"]["protocol"] = digest([s["protocol"], s["artifacts"]["contract"]])
@@ -289,13 +353,90 @@ def review_trial(root, s, data):
         s["stage"] = "pilot"
     elif outcome == "support":
         s["checks"]["pilot"] = b["snapshot"]["sha256"]
+        if b.get("comparison"):
+            s["checks"]["pilot_evaluator"] = b["comparison"]
         s["stage"] = "full"
         if s["target"] == "pilot":
             finish(s, "已按要求完成先导验证，未启动正式实验。")
-    elif outcome == "inconclusive" and data.get("probe") and not s.get("extra_probe"):
+    elif (outcome == "inconclusive" and not workspaces.required(s)
+          and data.get("probe") and not s.get("extra_probe")):
         s.update(stage="pilot", extra_probe=data["probe"])
+    elif outcome == "reject" and s.get("fallback_policy"):
+        advance_fallback(root, s, data["reason"])
+    elif workspaces.required(s):
+        pause_idea(s, "先导未达到继续条件。" if outcome == "reject" else "先导证据不足。")
     else:
         finish(s, "先导未达到继续条件，停止当前方案。" if outcome == "reject" else "先导证据不足，需要有区分力的新检查。")
+
+
+def pause_idea(s, reason):
+    s.update(status="paused", reason=reason)
+    log(s, "idea", "system", "pause", reason)
+
+
+def switch_idea(root, s, idea_id, reason, source="human"):
+    require(s["status"] not in ("stopped", "recovery_required") and not s.get("grant")
+            and not s["pending_decision"] and all(b["status"] not in ("approved", "running") for b in s["batches"]),
+            "resolve decisions and reconcile active batches before switching ideas")
+    require(isinstance(idea_id, str) and idea_id, "select a different idea")
+    require(isinstance(reason, str) and reason.strip(), "give a reason for switching ideas")
+    import idea_run
+    registered = s.get("workspaces", {})
+    entry = registered.get(idea_id) or registered.get(workspaces.idea_key(s, idea_id))
+    target_dir = entry["idea_dir"] if entry else s.get("idea_dir")
+    idea_id = entry["idea_id"] if entry else idea_id
+    require(target_dir and (target_dir, idea_id) != (s.get("idea_dir"), s.get("selected_idea")),
+            "select a different idea")
+    folder = local(root, target_dir)
+    candidates = idea_run.apply(folder, "status", {})["candidates"]
+    require(idea_id in candidates and candidates[idea_id].get("action") != "retire", "unknown or retired idea")
+    if entry and entry["ready"]:
+        workspaces.verify_path(root, entry)
+    previous = s["selected_idea"]
+    previous_dir = s.get("idea_dir")
+    if previous:
+        old_folder = local(root, previous_dir)
+        old = candidates if target_dir == previous_dir else idea_run.apply(old_folder, "status", {})["candidates"]
+        if previous in old and old[previous].get("action") not in ("park", "retire"):
+            idea_run.apply(old_folder, "decide", dict(candidate_id=previous, action="park", reason=reason,
+                                                     restart="explicit reselection and plan review"))
+        s.setdefault("idea_history", []).append(dict(idea_id=previous, idea_dir=previous_dir, round=s["round"],
+                                                    reason=reason, artifacts=s["artifacts"].copy(), plan=s.get("plan")))
+    if "draft" in s["artifacts"]:
+        detach_delivery(s)
+    for k in ("plan", "protocol", "idea_base", "extra_probe", "evidence_version", "summary", "findings",
+              "warnings", "evidence", "limitations", "recommendation", "impact", "impact_locations",
+              "evidence_error", "resource_confirmation"):
+        s.pop(k, None)
+    s.update(selected_idea=idea_id, idea_dir=target_dir, status="active", stage="investigate", reason="",
+             round=s["round"] + 1,
+             checks={}, artifacts={k: v for k, v in s["artifacts"].items() if k == "survey"}, gaps=[],
+             writable={}, sufficient=False, imports=[], implementation=False, trial_allowed=False)
+    if target_dir == previous_dir:
+        s["backup_ideas"] = [candidate for candidate in s["backup_ideas"] if candidate != idea_id]
+    else:
+        s["backup_ideas"] = []
+        s.pop("fallback_policy", None)
+    log(s, "idea", source, idea_id, reason, evidence=previous or "")
+
+
+def advance_fallback(root, s, reason):
+    policy = s["fallback_policy"]
+    pool = read(local(local(root, s["idea_dir"]), "idea-state.json"))
+    if pool_identity(pool) != policy["pool"]:
+        pause_idea(s, "候选池已变更，需要重新批准候补顺序。")
+        return
+    visited = {entry["idea_id"] for entry in s.get("idea_history", []) if entry["idea_dir"] == s["idea_dir"]}
+    visited.add(s["selected_idea"])
+    next_idea = next((idea for idea in policy["order"] if idea not in visited), None)
+    if (not next_idea or runs.fallback_remaining(s, policy["decision"])["wall_seconds"] <= 0
+            or remaining(s)["wall_seconds"] <= 0):
+        pause_idea(s, "已无获准候补或试跑余额，保留现有结果。")
+        return
+    try:
+        switch_idea(root, s, next_idea, reason, source="approved_fallback")
+    except (ValueError, OSError) as exc:
+        pause_idea(s, f"候补 {next_idea} 暂不可切换。{exc}")
 
 
 def analyze(root, s, data):
@@ -524,6 +665,9 @@ def repair(root, s, data):
 def record(root, s, data):
     event = data["event"]
     stage = s["stage"]
+    if event == "switch_idea":
+        switch_idea(root, s, data["idea_id"], data["reason"])
+        return
     if event == "change":
         change(root, s, data)
         return
@@ -531,14 +675,17 @@ def record(root, s, data):
         repair(root, s, data)
         return
     require(s["status"] == "active" and not s["pending_decision"], "paused, finished or awaiting a decision")
-    if event == "blocked":
+    if event == "comparison":
+        comparison.register(root, s, artifact_inputs(root, s, data, baseline="baseline"))
+    elif event == "blocked":
         require(stage != "running", "reconcile runs first")
         finish(s, data["reason"])
     elif event == "survey" and stage == "survey" and s["target"] == "survey":
+        data = artifact_inputs(root, s, data, report="survey")
         s["artifacts"]["survey"] = artifact(root, data["report"])
         finish(s, "已按要求交付调查报告。")
     elif event == "pool" and stage == "survey" and s["target"] != "survey":
-        register_pool(root, s, data)
+        register_pool(root, s, artifact_inputs(root, s, data, idea_dir="idea_dir"))
     elif event == "fallback" and stage == "investigate":
         import idea_run
         folder = local(root, s["idea_dir"])
@@ -555,13 +702,15 @@ def record(root, s, data):
         else:
             finish(s, data["reason"])
     elif event == "eligible" and stage == "investigate":
+        data = artifact_inputs(root, s, data, report="idea_report")
         s["artifacts"]["idea_report"] = artifact(root, data["report"])
         verify_idea(root, s)
         s["stage"] = "plan"
     elif event == "plan" and stage == "plan":
-        register_plan(root, s, data)
+        register_plan(root, s, artifact_inputs(root, s, data, contract="contract", plan="plan", inventory="inventory"))
     elif event == "implementation" and stage == "implement":
         check_action(s, "implement")
+        workspaces.source(root, s)
         if not s["trial_allowed"] or s["target"] == "implementation":
             finish(s, "实验代码已交付，尚未启动试跑。")
         else:
@@ -571,8 +720,12 @@ def record(root, s, data):
     elif event == "trial" and stage == "verify":
         review_trial(root, s, data)
     elif event == "analysis" and stage == "audit":
-        analyze(root, s, data)
+        analyze(root, s, artifact_inputs(root, s, data, audit="audit", ledger="ledger"))
     elif event == "draft" and stage == "write":
+        fields = {"draft": "draft"}
+        if s["paper"] != "thesis":
+            fields.update(ms_ledger="ms_ledger", links="links")
+        data = artifact_inputs(root, s, data, **fields)
         finish_draft(root, s, data)
         finish(s, "已交付本地稿件和证据链接，未向外部发布。")
     else:
@@ -598,11 +751,32 @@ def status(s):
     if not out["evidence_scope"]["valid"]:
         out["writable"] = {}
     out.update(next=next_action, budget=dict(s["budget"], remaining=remaining(s)), recent=s["decisions"][-3:])
+    if s.get("comparison"):
+        out["comparison"] = dict(comparison.active(s), version=s["comparison"])
+        out["comparison_rankings"] = comparison.rankings(s)
+    if workspaces.required(s) or s.get("workspaces"):
+        entries = s.get("workspaces", {})
+        out["workspace"] = entries.get(workspaces.idea_key(s))
+        out["workspaces"] = [dict(entry, active=key == workspaces.idea_key(s)) for key, entry in entries.items()]
+        if s["stage"] == "implement" and s["status"] == "active" and not (
+            out["workspace"] and out["workspace"]["ready"]
+        ):
+            out["next"] = "create idea workspace before modifying code or configuration"
+        out["idea_runs"] = [
+            dict(b["idea"], batch=b["id"], round=b["round"], status=b["status"],
+                 manifests=[j["manifest"] for j in b["jobs"] if "manifest" in j])
+            for b in s["batches"] if b.get("idea")
+        ]
+    if s.get("fallback_policy"):
+        policy = s["fallback_policy"]
+        out["fallback"] = dict(policy, remaining=runs.fallback_remaining(s, policy["decision"]))
     if s["batches"] and s["batches"][-1]["round"] == s["round"]:
         b = s["batches"][-1]
         out["batch"] = dict(id=b["id"], status=b["status"], kind=b["kind"], cost=b["cost"],
                             jobs=[{k: j[k] for k in ("id", "card_id", "seed", "status", "metrics", "manifest",
                                                     "runtime", "reason") if k in j} for j in b["jobs"]])
+        if b.get("comparison"):
+            out["batch"]["comparison"] = b["comparison"]
         if any(j.get("runtime") in ("unknown", "orphaned", "interrupted") for j in b["jobs"]):
             out["next"] = "launch uncertain; preserve reservations and reconcile, never resubmit"
     return out
@@ -624,20 +798,26 @@ def report(root, s):
               "visual_links": "图表来源", "survey": "调查报告"}
     actions = {"write": "写作", "supplement": "补实验", "report": "交分析报告", "improve": "修订方案"}
     summary = s.get("summary") or s.get("reason") or out["next"]
+
+    def project_link(path):
+        return "../../" + quote(path, safe="/")
+
     lines = ["# 科研进展与交接", "", s["goal"], "",
              f"第 {s['round']} 轮 · {s['selected_idea'] or '未指定方向'} · [决定记录](../../PIPELINE.md)",
              "", "## 本轮结论", "", summary, "", "## 成果与证据", ""]
     for k, ref in s["artifacts"].items():
-        lines.append(f"- [{labels.get(k, k)}](../../{ref['path']})")
+        lines.append(f"- [{labels.get(k, k)}]({project_link(ref['path'])})")
     if s.get("plan"):
-        lines.append(f"- [实验计划](../../{s['plan']})")
+        lines.append(f"- [实验计划]({project_link(s['plan'])})")
     scope = out["evidence_scope"]
     for row in scope["claims"]:
         cid = row["claim_id"]
         if row["status"] in ("open", "restricted"):
             label = "仅限" if row["status"] == "restricted" else "支持"
             unit = row["metric"].get("display_unit", row["metric"]["unit"])
-            lines.append(f"- {cid} {label} {row['wording']} · [{row['value']}](../../{row['pointer']})"
+            path, separator, key = row["pointer"].partition("#")
+            target = project_link(path) + separator + quote(key, safe="")
+            lines.append(f"- {cid} {label} {row['wording']} · [{row['value']}]({target})"
                          f" · {unit} · {row['coverage']['n_seeds']} 个种子"
                          + (f" · {row['supports']}" if row["supports"] else ""))
         else:
@@ -657,6 +837,8 @@ def report(root, s):
         started = sum("started" in j for j in b["jobs"])
         lines.append(f"- [{b['id']}](../../runs/_batches/{b['id']}/) · {kinds[b['kind']]} · 计划 {len(b['jobs'])}，"
                      f"启动 {started}，成功 {len(b['jobs']) - len(failures)}")
+        lines.extend(f"  - [{j['id']}]({project_link(j['manifest']['path'])})"
+                     for j in b["jobs"] if j["status"] == "success" and "manifest" in j)
         lines.extend(f"  - {failure}" for failure in failures)
     lines += ["", "| 额度 | 已消耗 | 已预留 | 剩余 |", "| --- | --- | --- | --- |",
               "| " + " | ".join(budget_text(v) for v in (s["budget"]["limits"], s["budget"]["consumed"],
@@ -670,7 +852,7 @@ def report(root, s):
             batch = preview["batch"]
             lines.append(f"- {preview['gap_detail']['missing']}。{preview['gap_detail']['changes_if']}。"
                          f"{batch['id']} 共 {len(batch['jobs'])} 项，成本上限 {budget_text(batch['cost'])}。")
-    atomic(local(root, Path(REPORT).with_name("evidence-scope.json")),
+    atomic(local(root, layout.EVIDENCE_SCOPE),
            json.dumps(scope, ensure_ascii=False, allow_nan=False, indent=2) + "\n")
     atomic(local(root, REPORT), "\n".join(lines) + "\n")
 
@@ -719,14 +901,24 @@ def answer_key(data):
 def inspect_project(root, problem=None):
     names = ["PIPELINE.md", "idea-state.json", "ideas/idea-state.json", "docs/ideas/idea-state.json",
              "PAPER_CONTRACT.md", "experiment_cards.json", "claim-ledger.csv", "paper.md", "paper.tex", "runs"]
+    try:
+        defaults = layout.defaults_for(root)
+        names.extend(defaults[key] for key in ("contract", "plan", "ledger", "draft"))
+        names.append(defaults["idea_dir"] + "/idea-state.json")
+    except (OSError, ValueError):
+        pass
     return dict(status="recovery_required" if problem else "unmanaged",
                 next="verify provenance before import" if not problem else
                      "inspect artifacts and reconcile existing work; do not dispatch or overwrite state",
-                reason=problem, found=[p for p in names if (root / p).exists()])
+                reason=problem, found=[p for p in dict.fromkeys(names) if (root / p).exists()])
 
 
 def apply(root, cmd, data=None, batch=None):
     root = Path(root).resolve()
+    if cmd == "layout-init":
+        return layout.scaffold(root)
+    if cmd == "layout-check":
+        return layout.inspect(root)
     data = {} if data is None else data
     require(isinstance(data, dict), "expected JSON object")
     safe_input(data)
@@ -756,6 +948,8 @@ def apply(root, cmd, data=None, batch=None):
                 runs.projected(root, s)
                 if s.get("idea_dir"):
                     verify_idea(root, s)
+                if data["action"] in ("implement", "repair"):
+                    workspaces.source(root, s)
             if data["action"] == "write":
                 check_writing(root, s)
         elif cmd == "report":
@@ -766,6 +960,21 @@ def apply(root, cmd, data=None, batch=None):
             initialize(root, s, data)
         elif cmd == "record":
             record(root, s, data)
+        elif cmd == "workspace":
+            check_action(s, "worktree")
+            require(workspaces.idea_key(s), "select an idea before creating its workspace")
+            require(not s.get("grant") and not any(b["status"] in ("approved", "running") for b in s["batches"]),
+                    "reconcile active batches before preparing an idea workspace")
+            require(not any(b["round"] == s["round"] and not b.get("idea") for b in s["batches"]),
+                    "re-plan with change kind=resources and invalidate_trial=true before isolating a legacy round")
+            verify(root, s["artifacts"]["inventory"])
+            runs.projected(root, s)
+            verify_idea(root, s)
+            entry = workspaces.register(root, s)
+            if not entry["ready"]:
+                # Persist ownership before Git creates a branch or worktree.
+                save(root, s)
+            workspaces.allocate(root, entry)
         elif cmd == "decide":
             if not any(d.get("answer") == answer_key(data) for d in s["decisions"]):
                 require(s["status"] == "active", "project inactive")
@@ -784,7 +993,8 @@ def apply(root, cmd, data=None, batch=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cmd", choices=["init", "status", "check", "record", "decide", "dispatch",
-                                        "pause", "stop", "resume", "report", "_run"])
+                                        "pause", "stop", "resume", "report", "workspace", "layout-init",
+                                        "layout-check", "_run"])
     parser.add_argument("--project", type=Path, required=True)
     parser.add_argument("--batch")
     parser.add_argument("--run-id")
@@ -802,6 +1012,8 @@ def main():
             data["cancel"] = True
         result = apply(args.project, args.cmd, data, args.batch)
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
+        if args.cmd in ("layout-init", "layout-check") and not result["ok"]:
+            return 2
         return 0
     except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, RuntimeError, ImportError,
             csv.Error, OverflowError) as exc:

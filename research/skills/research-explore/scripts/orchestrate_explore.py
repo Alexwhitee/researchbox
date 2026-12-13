@@ -105,10 +105,11 @@ def slugify(value: str) -> str:
     return slug[:40] or "current-research"
 
 
-def choose_experiment_branch(current_research: str, explicit_branch: str) -> str:
+def choose_experiment_branch(idea_id: str, idea_key: str, base_sha: str, explicit_branch: str) -> str:
     if explicit_branch:
         return explicit_branch
-    return f"exp/ai-research-explore-{slugify(current_research)}"
+    key = hashlib.sha256(f"{idea_key}:{base_sha}".encode()).hexdigest()[:16]
+    return f"exp/explore-{slugify(idea_id)}-{key}"
 
 
 def maybe_git_root(repo_path: Path) -> Optional[Path]:
@@ -124,7 +125,8 @@ def build_context_id(current_research: str, experiment_branch: str) -> str:
 
 
 def experiment_worktree_root(git_root: Path, experiment_branch: str) -> Path:
-    base_dir = git_root.parent / f".{git_root.name}-explore-worktrees" / slugify(experiment_branch)
+    key = hashlib.sha256(experiment_branch.encode()).hexdigest()[:16]
+    base_dir = git_root.parent / f".{git_root.name}-explore-worktrees" / f"{slugify(experiment_branch)[:24]}-{key}"
     return base_dir / git_root.name
 
 
@@ -133,18 +135,10 @@ def validate_current_research(repo_path: Path, current_research: str) -> Dict[st
     if not value:
         raise ValueError("`current_research` is required.")
 
-    literal_path = Path(value)
-    if literal_path.is_absolute() and literal_path.exists():
-        return {"kind": "path", "value": value, "resolved_path": str(literal_path.resolve())}
-
-    repo_relative = (repo_path / value).resolve()
-    if repo_relative.exists():
-        return {"kind": "repo-path", "value": value, "resolved_path": str(repo_relative)}
-
     git_root = maybe_git_root(repo_path)
     if git_root:
         try:
-            resolved_ref = run_text(["git", "rev-parse", "--verify", f"{value}^{{commit}}"], cwd=git_root)
+            resolved_ref = git_commit(git_root, value)
             return {
                 "kind": "git-ref",
                 "value": value,
@@ -154,8 +148,21 @@ def validate_current_research(repo_path: Path, current_research: str) -> Dict[st
         except subprocess.CalledProcessError:
             pass
 
+    literal_path = Path(value)
+    if literal_path.is_absolute() and literal_path.exists():
+        return {"kind": "path", "value": value, "resolved_path": str(literal_path.resolve())}
+    repo_relative = (repo_path / value).resolve()
+    if repo_relative.exists():
+        return {"kind": "repo-path", "value": value, "resolved_path": str(repo_relative)}
+
     if "@" in value:
         left, _, right = value.partition("@")
+        if git_root and left and right:
+            try:
+                return {"kind": "git-ref", "value": value, "resolved_ref": git_commit(git_root, right),
+                        "git_root": str(git_root)}
+            except subprocess.CalledProcessError:
+                pass
         if left and right and (
             DURABLE_ANCHOR_HASH_RE.fullmatch(right.strip())
             or any(right.strip().startswith(prefix) for prefix in EXTERNAL_REFERENCE_PREFIXES)
@@ -183,66 +190,71 @@ def validate_existing_worktree(worktree_root: Path, expected_branch: str) -> Dic
     }
 
 
-def ensure_experiment_workspace(repo_path: Path, experiment_branch: str) -> Dict[str, Any]:
-    git_root = maybe_git_root(repo_path)
-    if git_root is None:
-        raise ValueError("Explore orchestration requires a git repository so the isolated experiment branch can be created.")
+def git_commit(repo_path: Path, ref: str) -> str:
+    return run_text(["git", "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}"], cwd=repo_path)
 
-    head_sha = run_text(["git", "rev-parse", "HEAD"], cwd=git_root)
-    try:
-        current_branch = run_text(["git", "symbolic-ref", "--quiet", "--short", "HEAD"], cwd=git_root)
-    except subprocess.CalledProcessError:
-        current_branch = "DETACHED"
 
+def resolve_explore_baseline(repo: Path, anchor: Dict[str, Any], explicit: str, executing: bool) -> str:
+    if anchor["kind"] == "git-ref":
+        base = anchor["resolved_ref"]
+        if explicit and git_commit(repo, explicit) != base:
+            raise ValueError("--base-commit differs from the Git current_research anchor")
+        return base
+    if explicit:
+        return git_commit(repo, explicit)
+    if executing:
+        raise ValueError("Execution with an external current_research anchor requires --base-commit")
+    return git_commit(repo, "HEAD")
+
+
+def ensure_experiment_workspace(git_root: Path, experiment_branch: str, base_sha: str,
+                                idea_id: str, idea_key: str) -> Dict[str, Any]:
+    if experiment_branch.startswith("-") or run_text(
+        ["git", "check-ref-format", "--branch", experiment_branch], cwd=git_root
+    ) != experiment_branch:
+        raise ValueError(f"Invalid experiment branch: {experiment_branch}")
+
+    path = experiment_worktree_root(git_root, experiment_branch)
+    if path.resolve() != path:
+        raise ValueError(f"Experiment workspace path is redirected: {path}")
+    registry = path.parent / "idea-workspace.json"
     branch_ref = f"refs/heads/{experiment_branch}"
-    created_branch = False
     try:
-        branch_sha = run_text(["git", "rev-parse", "--verify", branch_ref], cwd=git_root)
-        branch_exists = True
+        branch_sha = git_commit(git_root, branch_ref)
     except subprocess.CalledProcessError:
-        branch_sha = head_sha
-        branch_exists = False
+        branch_sha = None
+    common_dir = run_text(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=git_root)
+    identity = dict(idea_id=idea_id, idea_key=idea_key, base_sha=base_sha, branch=experiment_branch,
+                    git_common_dir=common_dir)
+    if not registry.exists():
+        if path.exists() or branch_sha:
+            raise ValueError(f"Unregistered experiment branch or worktree: {experiment_branch} ({path})")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with registry.open("x", encoding="utf-8") as handle:
+                json.dump(identity, handle)
+        except FileExistsError:
+            pass
+    if json.loads(registry.read_text(encoding="utf-8")) != identity:
+        raise ValueError(f"Workspace is registered to a different idea or baseline: {experiment_branch} ({path})")
 
-    if current_branch == experiment_branch:
-        isolated_workspace = experiment_branch.startswith(("exp/", "explore/"))
-        return {
-            "mode": "branch",
-            "workspace_root": str(git_root),
-            "worktree_root": None,
-            "branch": experiment_branch,
-            "branch_ref": branch_ref,
-            "branch_sha": branch_sha,
-            "head_sha": head_sha,
-            "current_branch": current_branch,
-            "created_branch": created_branch,
-            "isolated_workspace": isolated_workspace,
-        }
-
-    worktree_root = experiment_worktree_root(git_root, experiment_branch)
-    if worktree_root.exists():
-        worktree_info = validate_existing_worktree(worktree_root, experiment_branch)
-    else:
-        worktree_root.parent.mkdir(parents=True, exist_ok=True)
-        if branch_exists:
-            run_text(["git", "worktree", "add", str(worktree_root), experiment_branch], cwd=git_root)
-        else:
-            run_text(["git", "worktree", "add", "-b", experiment_branch, str(worktree_root), head_sha], cwd=git_root)
+    created_branch = False
+    if not path.exists():
+        if branch_sha not in (None, base_sha):
+            raise ValueError(f"Workspace is missing for an existing experiment branch: {experiment_branch} ({path})")
+        if branch_sha is None:
+            run_text(["git", "worktree", "add", "-b", experiment_branch, str(path), base_sha], cwd=git_root)
             created_branch = True
-        branch_sha = run_text(["git", "rev-parse", "--verify", branch_ref], cwd=git_root)
-        worktree_info = validate_existing_worktree(worktree_root, experiment_branch)
-
-    return {
-        "mode": worktree_info["mode"],
-        "workspace_root": worktree_info["workspace_root"],
-        "worktree_root": worktree_info["worktree_root"],
-        "branch": experiment_branch,
-        "branch_ref": branch_ref,
-        "branch_sha": branch_sha,
-        "head_sha": head_sha,
-        "current_branch": current_branch,
-        "created_branch": created_branch,
-        "isolated_workspace": True,
-    }
+        else:
+            run_text(["git", "worktree", "add", str(path), experiment_branch], cwd=git_root)
+    info = validate_existing_worktree(path, experiment_branch)
+    if run_text(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=path) != common_dir:
+        raise ValueError(f"Worktree belongs to a different Git repository: {path}")
+    run_text(["git", "merge-base", "--is-ancestor", base_sha, "HEAD"], cwd=path)
+    return dict(info, idea_id=idea_id, idea_key=idea_key, base_sha=base_sha, branch=experiment_branch, branch_ref=branch_ref,
+                branch_sha=git_commit(path, "HEAD"), head_sha=base_sha, current_branch=experiment_branch,
+                created_branch=created_branch, isolated_workspace=True,
+                dirty=bool(run_text(["git", "status", "--porcelain"], cwd=path)))
 
 
 def normalize_task_family(value: Any) -> Optional[str]:
@@ -1545,7 +1557,7 @@ def build_changes_summary(
     summary = [
         f"Context id: `{context_id}`.",
         f"Anchored exploratory work to `current_research={current_research}`.",
-        f"Validated isolated experiment branch `{experiment_branch}` in `{workspace_info['workspace_root']}`.",
+        f"Workspace mode: `{workspace_info['mode']}` at baseline `{workspace_info['base_sha']}`.",
         f"Planned orchestrator chain: {', '.join(planned_skill_chain)}.",
     ]
     if workspace_info.get("created_branch"):
@@ -1980,6 +1992,7 @@ def main() -> int:
     parser.add_argument("--model-profile-json", default="", help="Optional provider-neutral model identity/capability profile.")
     parser.add_argument("--require-model-capability", action="append", default=[], help="Required model capability; repeat as needed.")
     parser.add_argument("--no-gpu-monitor", action="store_true", help="Disable NVIDIA telemetry for training commands.")
+    parser.add_argument("--base-commit", default="", help="Git baseline for an external current_research anchor.")
     parser.add_argument("--experiment-branch", default="", help="Optional experiment branch or worktree label.")
     parser.add_argument("--variant-spec-json", default="", help="Optional path to a variant-spec JSON file.")
     parser.add_argument("--include-analysis-pass", action="store_true", help="Include analyze-project in the planned chain.")
@@ -2003,12 +2016,32 @@ def main() -> int:
         parser.error(str(exc))
     if missing_model_capabilities:
         parser.error(f"model profile is missing required capabilities: {', '.join(missing_model_capabilities)}")
+    campaign, compatibility_mode = normalize_campaign(args)
+    current_research = campaign["current_research"]
+    anchor = validate_current_research(repo_path, current_research)
+    git_root = maybe_git_root(repo_path)
+    if git_root is None:
+        parser.error("--repo must name a Git checkout with a commit")
+    executing = bool(campaign["execution_policy"]["run_selected_variants"])
+    try:
+        base_sha = resolve_explore_baseline(git_root, anchor, args.base_commit, executing)
+    except (ValueError, subprocess.CalledProcessError) as exc:
+        parser.error(str(exc))
+    with tempfile.TemporaryDirectory(prefix="researchbox-baseline-") as temporary:
+        baseline = Path(temporary) / git_root.name
+        run_text(["git", "clone", "--quiet", "--shared", "--no-checkout", "--", str(git_root), str(baseline)])
+        run_text(["git", "checkout", "--quiet", "--detach", base_sha], cwd=baseline)
+        return orchestrate(args, campaign, compatibility_mode, git_root, baseline, base_sha, anchor,
+                           output_dir, runtime_root, model_adapter)
+
+
+def orchestrate(args, campaign, compatibility_mode, repo_path, baseline, base_sha, durable_current_research,
+                output_dir, runtime_root, model_adapter):
+    current_research = campaign["current_research"]
+    executing = bool(campaign["execution_policy"]["run_selected_variants"])
     analysis_output_dir = output_dir.parent / "analysis_outputs"
     analysis_output_dir.mkdir(parents=True, exist_ok=True)
     sources_dir = output_dir.parent / "sources"
-
-    campaign, compatibility_mode = normalize_campaign(args)
-    current_research = campaign["current_research"]
     base_dir = Path(__file__).resolve().parent / "_skills"
     scan_script = base_dir / "repo-intake-and-plan" / "scripts" / "scan_repo.py"
     setup_script = base_dir / "env-and-assets-bootstrap" / "scripts" / "plan_setup.py"
@@ -2019,18 +2052,21 @@ def main() -> int:
     train_execute_script = base_dir / "run-train" / "scripts" / "run_training.py"
     writer_script = Path(__file__).resolve().parent / "write_outputs.py"
 
-    durable_current_research = validate_current_research(repo_path, current_research)
-    experiment_branch = choose_experiment_branch(current_research, args.experiment_branch)
-    workspace_info = ensure_experiment_workspace(repo_path, experiment_branch)
-    context_id = build_context_id(current_research, experiment_branch)
-    workspace_repo_path = Path(workspace_info["workspace_root"]).resolve()
-
+    experiment_branch = args.experiment_branch or "exp/explore-plan"
+    workspace_info = dict(mode="baseline", workspace_root=str(repo_path), worktree_root=None,
+                          branch=None, branch_ref=None, branch_sha=base_sha, base_sha=base_sha,
+                          head_sha=base_sha, current_branch="DETACHED", created_branch=False, isolated_workspace=False)
+    workspace_repo_path = baseline
     helper_stage_trace = [
-        build_stage_trace_entry("validate-current-research", "ai-research-explore/validate_current_research", f"Validated durable current research `{current_research}` as `{durable_current_research['kind']}`."),
-        build_stage_trace_entry("workspace", "ai-research-explore/ensure_experiment_workspace", f"{'Created' if workspace_info['created_branch'] else 'Validated'} isolated {workspace_info['mode']} for branch `{experiment_branch}` at `{workspace_info['workspace_root']}`."),
+        build_stage_trace_entry("validate-current-research", "ai-research-explore/validate_current_research",
+                                f"Resolved baseline `{base_sha}` for `{current_research}`."),
     ]
 
     scan_data = run_json(scan_script, ["--repo", str(workspace_repo_path), "--json"])
+    if scan_data.get("readme_path"):
+        readme = Path(scan_data["readme_path"])
+        scan_data["readme_path"] = readme.relative_to(baseline.resolve()).as_posix() if readme.is_relative_to(
+            baseline.resolve()) else None
     helper_stage_trace.append(build_stage_trace_entry("repo-scan", "repo-intake-and-plan/scripts/scan_repo.py", f"Scanned repository structure and README signals for `{repo_path.name}`."))
 
     include_analysis_pass = args.include_analysis_pass or not compatibility_mode
@@ -2065,7 +2101,7 @@ def main() -> int:
     eval_contract = eval_contract_payload(analysis_data, campaign, metric_policy)
     baseline_gate: Dict[str, Any] = {"decision": "not-applicable", "reason": "Baseline gate was not evaluated."}
     baseline_payload: Dict[str, Any] = {}
-    if not compatibility_mode:
+    if executing and not compatibility_mode:
         baseline_gate, baseline_payload, _baseline_runtime = run_baseline_evaluation(
             train_execute_script=train_execute_script,
             run_execute_script=run_execute_script,
@@ -2169,6 +2205,7 @@ def main() -> int:
         variant_matrix=variant_matrix,
         source_mapping=source_mapping,
         executed_runs=[],
+        run_probes=False,
     )
     helper_stage_trace.append(build_stage_trace_entry("execution-feasibility", "ai-research-explore/passes/execution_feasibility.py", f"Short-run feasibility: `{feasibility_bundle.get('feasibility', {}).get('short_run_feasibility', 'unknown')}`."))
 
@@ -2180,6 +2217,14 @@ def main() -> int:
     )
     selected_idea = idea_gate.get("selected_idea")
     helper_stage_trace.append(build_stage_trace_entry("idea-gate", "ai-research-explore/passes/idea_ranking.py", f"Ranked {len(idea_gate.get('ranked_ideas', []))} idea cards with active selection pool `{idea_gate.get('active_selection_pool', 'all-eligible')}` and selected `{(selected_idea or {}).get('id', 'none')}`."))
+
+    if selected_idea is not None:
+        idea_key = hashlib.sha256(json.dumps([
+            campaign["task_family"], campaign["dataset"], campaign["benchmark"], selected_idea["id"],
+            selected_idea.get("target_component"), selected_idea.get("change_scope"),
+        ], sort_keys=True).encode()).hexdigest()
+        experiment_branch = choose_experiment_branch(selected_idea["id"], idea_key, base_sha, args.experiment_branch)
+    context_id = build_context_id(base_sha, experiment_branch)
 
     if selected_idea is not None:
         code_plan = run_code_plan_pass(
@@ -2315,9 +2360,12 @@ def main() -> int:
     if experiment_manifest.get("status") == "blocked":
         should_run_variants = False
 
-    if should_run_variants:
-        if variant_matrix.get("base_command") and variant_matrix.get("variants"):
-            planned_skill_chain.append("run-train" if execution_kind == "training" else "minimal-run-and-audit")
+    if should_run_variants and selected_idea and variant_matrix.get("base_command") and variant_matrix.get("variants"):
+        workspace_info = ensure_experiment_workspace(repo_path, experiment_branch, base_sha, selected_idea["id"], idea_key)
+        workspace_repo_path = Path(workspace_info["workspace_root"])
+        helper_stage_trace.append(build_stage_trace_entry("workspace", "ai-research-explore/ensure_experiment_workspace",
+                                                         f"Prepared {experiment_branch} from {base_sha}."))
+        planned_skill_chain.append("run-train" if execution_kind == "training" else "minimal-run-and-audit")
         started = time.perf_counter()
         executed_runs, execution_trace = execute_variant_candidates(
             train_execute_script=train_execute_script,
@@ -2345,6 +2393,7 @@ def main() -> int:
         variant_matrix=variant_matrix,
         source_mapping=source_mapping,
         executed_runs=executed_runs,
+        run_probes=bool(executed_runs),
     )
     helper_stage_trace.append(build_stage_trace_entry("smoke-validation", "ai-research-explore/passes/execution_feasibility.py", f"Smoke report status: `{feasibility_bundle.get('smoke_report', {}).get('status', 'unknown')}`."))
 

@@ -304,6 +304,11 @@ def do_run(args, frozen=None):
         "manifest_completeness": "COMPLETE" if not missing else "PARTIAL",
         "missing_declarations": missing,
     }
+    if frozen and card["workflow"].get("idea"):
+        manifest["idea"] = card["workflow"]["idea"]
+        code_identity.update(commit=manifest["idea"]["head_sha"], tracked_source_dirty=manifest["idea"]["dirty"])
+    if frozen and card["workflow"].get("comparison"):
+        manifest["comparison"] = card["workflow"]["comparison"]
     mpath = run_dir / "run_manifest.json"
     manifest["run_manifest_path"] = mpath.as_posix()
     errors = validate_manifest(manifest)
@@ -370,6 +375,12 @@ def validate_manifest(m, check_files=False, base=None, *, file_hash=sha256_file)
                             or frozen["experiment_id"] != m["experiment_id"] or check_card(frozen)
                             or frozen["card_revision"] != m["configuration_identity"]["card_revision"]):
                         errors.append("execution card differs from recorded identity")
+                    idea = binding.get("idea")
+                    if m.get("idea") != idea or (idea and (idea["snapshot_sha256"] != snap["sha256"]
+                            or idea["head_sha"] != ci.get("commit") or idea["dirty"] != ci.get("tracked_source_dirty"))):
+                        errors.append("execution card differs from recorded idea workspace")
+                    if m.get("comparison") != binding.get("comparison"):
+                        errors.append("execution card differs from recorded comparison")
                     data = root / binding["data"]["path"]
                     if (not data.resolve().is_relative_to(root) or data.resolve() != data
                             or not data.is_file() or file_hash(data) != binding["data"]["sha256"]):

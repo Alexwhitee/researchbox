@@ -14,13 +14,16 @@ import re
 import shlex
 import socket
 import sys
+import tempfile
 import time
 
 from workflow_data import dataset, freeze_selection, independent
 from workflow_state import artifact, digest, local, locked, log, now, read, require, sha, verification_hash, verify, write
 from workflow_policy import (SCRIPTS, UNITS, check_action, contract, covered, limits, metric, verify_idea)
+import workflow_comparison as comparison
 import run_manifest as runner
 import validate_cards as cards
+import workflow_workspace as workspaces
 
 TRIAL = ("smoke", "pilot", "trial")
 FORMAL = ("full", "supplement")
@@ -28,13 +31,15 @@ ALLOWED = {".py", ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".txt", ".r
 EXCLUDE = re.compile(r"(?i)(^\.|__pycache__|^venv$|^node_modules$|credentials?|secrets?|password|token\b|private.key|id_rsa)")
 
 
-def snapshot(root, names):
+def snapshot(root, names, source_root=None, evaluator=()):
+    source_root = source_root or root
     require(isinstance(names, list) and names and len(names) == len(set(names)), "declare exact source files")
     files = {}
     h = hashlib.sha256()
     for name in sorted(names, key=Path):
-        path = local(root, name)
-        require(path.is_file() and path.relative_to(root).as_posix() == name and path.suffix.lower() in ALLOWED
+        base = root if name in evaluator else source_root
+        path = local(base, name)
+        require(path.is_file() and path.relative_to(base).as_posix() == name and path.suffix.lower() in ALLOWED
                 and not any(EXCLUDE.search(part) for part in Path(name).parts), f"excluded source: {name}")
         content = path.read_bytes()
         require(not re.search(rb"(?i)-----BEGIN .*PRIVATE KEY|(?:api[_-]?key|password|secret|token)\s*[:=]\s*['\"][^'\"]{6,}",
@@ -44,23 +49,63 @@ def snapshot(root, names):
     dest = "runs/_sources/" + h.hexdigest()
     directory = local(root, dest)
     if not directory.exists():
-        for name in files:
-            out = local(root, dest + "/" + name)
-            out.parent.mkdir(parents=True, exist_ok=True)
-            with out.open("xb") as f:
-                f.write(local(root, name).read_bytes())
-            out.chmod(0o444)
+        directory.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".snapshot-", dir=directory.parent) as temporary:
+            staged = Path(temporary) / "sources"
+            for name, expected in files.items():
+                out = local(staged, name)
+                content = local(root if name in evaluator else source_root, name).read_bytes()
+                require(hashlib.sha256(content).hexdigest() == expected, "working source changed during snapshot")
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(content)
+                out.chmod(0o444)
+            staged.rename(directory)
     result = dict(path=dest, sha256=h.hexdigest(), files=files)
-    check_snapshot(root, result)
+    check_snapshot(root, result, source_root, evaluator)
     return result
 
 
-def check_snapshot(root, snap):
+def check_snapshot(root, snap, source_root=None, evaluator=()):
     directory = local(root, snap["path"])
     require(not any(p.is_symlink() for p in directory.rglob("*"))
             and runner.tree_sha256(directory) == snap["sha256"], "source snapshot changed")
     for name, expected in snap["files"].items():
-        require(sha(local(root, name)) == expected, "working source changed; revalidate affected checks")
+        base = root if name in evaluator else source_root or root
+        require(sha(local(base, name)) == expected, "working source changed; revalidate affected checks")
+
+
+def check_batch_source(root, s, spec):
+    source_root, identity = workspaces.source(root, s)
+    require(spec.get("idea") == identity, "idea workspace identity changed; revalidate affected checks")
+    version = spec.get("comparison") or spec.get("pilot_evaluator")
+    evaluator = s["comparisons"][version]["evaluator"] if version else ()
+    check_snapshot(root, spec["snapshot"], source_root, evaluator)
+
+
+def fallback_remaining(s, decision):
+    policy = s["fallback_policy"]
+    balance = dict(policy["limits"])
+    for batch in s["batches"]:
+        if batch.get("fallback_policy") != decision:
+            continue
+        for job in batch["jobs"]:
+            seconds = job.get("duration_seconds", 0)
+            if batch["status"] == "running" and job["status"] in ("pending", "started"):
+                seconds = job["seconds"]
+            balance["wall_seconds"] -= seconds
+            if batch["gpu"]:
+                balance["gpu_seconds"] -= seconds
+    return balance
+
+
+def fallback_covered(s, spec):
+    decision = spec.get("fallback_policy")
+    if not decision:
+        return True
+    if decision != s.get("fallback_policy", {}).get("decision"):
+        return False
+    balance = fallback_remaining(s, decision)
+    return all(balance[k] >= used for k, used in spec["cost"].items())
 
 
 def projected(root, s):
@@ -160,7 +205,8 @@ def check_inputs(root, s, spec):
     verify(root, s["artifacts"]["inventory"])
     if s.get("idea_dir"):
         verify_idea(root, s)
-    check_snapshot(root, spec["snapshot"])
+    check_batch_source(root, s, spec)
+    comparison.check(root, s, spec, file_hash)
     verify(root, spec["data"], file_hash)
     if spec.get("units"):
         verify(root, spec["units"], file_hash)
@@ -212,6 +258,10 @@ def check_inputs(root, s, spec):
 def prepare(root, s, data):
     kind = data["kind"]
     require(kind in TRIAL + FORMAL, "invalid batch kind")
+    comparing = data.get("comparison", False)
+    require(type(comparing) is bool, "comparison must be a boolean")
+    fixed = comparison.active(s) if comparing else None
+    require(not comparing or (fixed and kind in ("pilot", "trial")), "register a fixed evaluation before comparing a pilot")
     scope = s["scope"]
     forbidden = set(scope.get("forbid", []))
     actions = {"trial", kind} if kind in TRIAL else {"formal", "full", kind}
@@ -244,7 +294,10 @@ def prepare(root, s, data):
         trials = [b for b in s["batches"] if b["kind"] in TRIAL and b["status"] == "success"]
         checked_units = independent(root, trials, identity, ids, file_hash)
     require(not set(data["sources"]).intersection(scope.get("data", [])), "data must stay outside source snapshot")
-    snap = snapshot(root, data["sources"])
+    source_root, idea = workspaces.source(root, s)
+    pilot_evaluator = s["checks"].get("pilot_evaluator") if kind in FORMAL else None
+    evaluator = fixed or (s["comparisons"][pilot_evaluator] if pilot_evaluator else None)
+    snap = snapshot(root, data["sources"], source_root, evaluator["evaluator"] if evaluator else ())
     gpu = data.get("gpu", False)
     require(type(gpu) is bool and (not gpu or scope.get("gpus")), "GPU not authorized")
     if gpu:
@@ -316,6 +369,15 @@ def prepare(root, s, data):
                 snapshot=snap, cost=limits(dict(wall_seconds=total, gpu_seconds=total if gpu else 0)),
                 context=digest([s["project_id"], s["round"], scope, s["protocol"],
                                 s["artifacts"]["contract"], s["artifacts"]["inventory"]]))
+    if idea:
+        spec["idea"] = idea
+    if fixed:
+        spec.update(comparison=s["comparison"], comparison_idea=comparison.owner(s))
+    if pilot_evaluator:
+        spec["pilot_evaluator"] = pilot_evaluator
+    policy = s.get("fallback_policy")
+    if kind in TRIAL and policy and s["selected_idea"] in policy["order"]:
+        spec["fallback_policy"] = policy["decision"]
     file_hash.finish()
     spec.update(dataset_hash=dataset_hash, data_identity=identity, units=units, checked_units=checked_units)
     if kind in TRIAL and ids:
@@ -326,6 +388,7 @@ def prepare(root, s, data):
 
 def grant(root, s, spec, decision):
     require(covered(s, spec["cost"]), "insufficient authorized budget")
+    require(fallback_covered(s, spec), "insufficient shared fallback trial budget")
     require(spec["kind"] in TRIAL or not s.get("pilot_only"), "only preliminary runs authorized")
     plan = check_inputs(root, s, spec)
     approval = {"approved_by": decision["source"], "approved_at": decision["time"], "decision": decision["id"]}
@@ -339,6 +402,10 @@ def grant(root, s, spec, decision):
         card.update(split=spec["split"], workflow=dict(project=s["project_id"], batch=batch["id"],
                     fingerprint=batch["fingerprint"], run_id=j["id"], gpu=spec["gpu"], seed=j["seed"],
                     data=spec["data"], source=spec["snapshot"]["sha256"], argv=j["argv"], timeout_seconds=j["seconds"]))
+        if spec.get("idea"):
+            card["workflow"]["idea"] = dict(spec["idea"], snapshot_sha256=spec["snapshot"]["sha256"])
+        if spec.get("comparison"):
+            card["workflow"]["comparison"] = dict(spec["comparison_idea"], version=spec["comparison"])
         if spec.get("units"):
             card["workflow"]["units"] = spec["units"]
         card["workflow"]["criterion"] = criterion(s["protocol"], j["claim_id"])
@@ -373,6 +440,12 @@ def receipt(root, batch, job):
             and result["command"] == command(root, batch, job)
             and result["configuration_identity"]["card_revision"] == job["version"]
             and result["code_identity"]["snapshot"] == batch["snapshot"], "receipt identity mismatch")
+    if batch.get("idea"):
+        require(result.get("idea") == dict(batch["idea"], snapshot_sha256=batch["snapshot"]["sha256"]),
+                "receipt idea identity mismatch")
+    if batch.get("comparison"):
+        require(result.get("comparison") == dict(batch["comparison_idea"], version=batch["comparison"]),
+                "receipt comparison identity mismatch")
     return result
 
 
@@ -467,6 +540,7 @@ def reconcile(root, s):
 
 
 def settle(s, batch, job, duration):
+    job["duration_seconds"] = duration
     for k in ("wall_seconds", "gpu_seconds") if batch["gpu"] else ("wall_seconds",):
         s["budget"]["reserved"][k] -= job["seconds"]
         s["budget"]["consumed"][k] += duration
@@ -559,6 +633,7 @@ def dispatch(root, bid, revision=None):
         folder = root / "runs/_batches" / bid
         if b["status"] == "approved":
             require(covered(s, b["cost"]), "budget exhausted")
+            require(fallback_covered(s, b), "shared fallback trial budget exhausted")
             for key in UNITS:
                 s["budget"]["reserved"][key] += b["cost"][key]
             b.update(status="running", deadline=int(time.time()) + b["cost"]["wall_seconds"])

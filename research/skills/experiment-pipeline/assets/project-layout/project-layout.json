@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "template_version": 1,
+  "paths": {
+    "src": "src",
+    "configs": "configs",
+    "scripts": "scripts",
+    "data_raw": "data/raw",
+    "data_processed": "data/processed",
+    "data_splits": "data/splits",
+    "literature": "literature",
+    "ideas": "ideas",
+    "experiments": "experiments",
+    "eval": "eval",
+    "results": "results",
+    "outputs": "outputs",
+    "paper": "paper"
+  }
+}

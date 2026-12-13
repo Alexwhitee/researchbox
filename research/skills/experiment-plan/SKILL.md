@@ -101,6 +101,10 @@ It accepts the target venue and existing project evidence and can run before pla
 
 ## Output
 
+For a managed ResearchBox project, use the host-provided paths from `workflow.py layout-check` for new
+artifacts. Put new plans and cards under the registered `experiments` directory. Follow existing
+registrations when revising a plan.
+
 Write to `experiment-plan/` in the project (or the project's own convention):
 `EXPERIMENT_PLAN.md` (claim map, storyline, blocks, milestones, budget, risks),
 `experiment_cards.json` (the cards, validated) and `EXPERIMENT_TRACKER.md` (one row per run).

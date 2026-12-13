@@ -13,6 +13,8 @@ metadata:
 
 咨询和单项任务按下表路由。用户明确要求推进完整课题或续跑受管课题时，宿主按[连续科研流程](references/continuous-workflow.md)一次完成一个获准动作。只在启用且没有有效决定的节点等作者。
 
+用户授权按 idea 隔离实验时，在作用域记录 `worktree:true`。进入实施后先运行 `workflow.py workspace`，再到返回的工作区改代码和配置。
+
 ## When to use
 
 - 继续已有课题、生成科研简报、准备组会交接：用下方续接模式。
@@ -27,6 +29,8 @@ metadata:
 - 不确定该进实验、英文论文、中文学位论文还是图与汇报：用 `research-router`。
 
 ## Core procedure
+
+新课题先用 `python scripts/workflow.py layout-init --project <课题根目录>` 初始化目录。旧课题用 `python scripts/workflow.py layout-check --project <课题根目录>` 核对路径并按需登记。默认位置和接入方式见[科研课题目录与命名](references/project-layout.md)。
 
 先区分请求范围。完整课题用 `python scripts/workflow.py status --project <课题根目录>`，从当前技能目录调用。新课题默认只问选题 G1、全量 G3。明确四处确认时加资源 G2、结果 G4。全自动没有人工节点。每处的提问和自动判断见[决策规则](references/decision-points.md)。有受管记录时，直接点名执行技能也须遵守同一决定。下列路由步骤适用于普通咨询。
 
