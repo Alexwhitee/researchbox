@@ -108,3 +108,22 @@ def test_strict_preflight_and_fresh_repeat(monkeypatch, tmp_path, capsys):
     assert "different" in err and "missing" in err and "paired comparison" in err
     assert list(old.iterdir()) == [old / "result-audit"]
     assert script.read_text() == "# customized"
+
+
+def test_installed_modules_and_templates(monkeypatch, tmp_path, capsys):
+    import json
+    args = ["install.py", "--pack", "research", "--skills-dir", str(tmp_path)]
+    monkeypatch.setattr("sys.argv", args)
+    assert install.main() == 0
+    capsys.readouterr()
+    monkeypatch.setattr("sys.argv", args + ["--verify"])
+    assert install.main() == 0
+    assert len(json.loads(capsys.readouterr().out)["packages"]["research"]["skills"]) == 17
+    monkeypatch.setattr("sys.argv", args + ["--strict-compat"])
+    for name in ("scripts/workflow_workspace.py", "scripts/workflow_comparison.py",
+                 "assets/project-layout/project-layout.json"):
+        path = tmp_path / "experiment-pipeline" / name
+        original = path.read_bytes()
+        path.unlink()
+        assert install.main() == 1
+        path.write_bytes(original)

@@ -19,6 +19,7 @@ from workflow_evidence import evidence_scope
 import workflow_comparison as comparison
 import workflow_layout as layout
 import workflow_runs as runs
+import workflow_tasks as tasks
 import workflow_workspace as workspaces
 
 REPORT = layout.REPORT
@@ -50,7 +51,7 @@ def initialize(root, s, data):
     target = data.get("target", "auto")
     require(target in ("auto", "survey", "ideas", "plan", "implementation", "pilot", "analysis", "draft"),
             "unknown target")
-    s.update(goal=data["goal"], human_gates=gates(data), target=target, paper=data.get("paper", "paper"),
+    s.update(mode=data.get("mode", "default"), controls_version=1, goal=data["goal"], human_gates=gates(data), target=target, paper=data.get("paper", "paper"),
              budget=dict(limits=limits(data.get("limits", {})), consumed=limits({}), reserved=limits({})),
              scope=scope_check(data.get("scope", {})), pilot_only=False)
     require(s["paper"] in ("paper", "thesis"), "unknown paper type")
@@ -213,7 +214,7 @@ def decide(root, s, data, automatic=False):
     pending = s["pending_decision"]
     require(pending and data["id"] == pending["id"], "decision is missing, outdated or belongs to a different project")
     gate, preview = pending["gate"], pending["preview"]
-    require(automatic == (gate not in s["human_gates"]), "wrong decision source")
+    require(not automatic or gate not in s["human_gates"], "wrong decision source")
     choice = data["choice"]
     require(isinstance(choice, str) and choice, "explicit choice required")
     source = "delegated" if automatic else "human"
@@ -541,6 +542,7 @@ def change(root, s, data, source="human"):
     if kind == "mode":
         require(not s["pending_decision"] and not s.get("grant"), "resolve or withdraw the open decision first")
         s["human_gates"] = gates(data, s["human_gates"])
+        s["mode"] = data.get("mode", "custom")
         log(s, "change", "human", kind, data["reason"])
         return
     require(s["status"] != "stopped", "stopped project cannot grant new jobs")
@@ -743,7 +745,7 @@ def status(s):
         next_action = "restore changed inputs or revise protocol, then resume" if s["stage"] == "audit" else "resume to recheck delivery"
     if s["status"] in ("paused", "stopped"):
         next_action = s["status"]
-    out = {k: s[k] for k in ("project_id", "revision", "goal", "target", "round", "human_gates", "stage",
+    out = {k: s[k] for k in ("project_id", "revision", "goal", "target", "mode", "controls_version", "upgrade_backup", "takeover", "round", "human_gates", "stage",
            "status", "scope", "pending_decision", "selected_idea", "backup_ideas", "artifacts", "checks",
            "reason", "summary", "warnings", "writable", "impact", "impact_locations", "previous_draft",
            "recommendation", "limitations", "idea_dir", "plan", "attempts") if k in s}
@@ -864,6 +866,13 @@ def control(root, s, cmd, data):
         if s["status"] == "paused":
             s["status"] = "active"
         runs.reconcile(root, s)
+        if s.get("takeover"):
+            require(s["stage"] != "running", "finish active jobs before resuming edits")
+            kind = s.pop("takeover")["kind"]
+            if kind != "draft":
+                change(root, s, dict(kind=kind, reason="resume after single task"))
+            elif s["stage"] == "done":
+                s["status"] = "finished"
         review_delivery(root, s)
         if s.get("grant"):
             b = runs.active(root, s, s["batches"][-1]["id"])
@@ -923,6 +932,8 @@ def apply(root, cmd, data=None, batch=None):
     require(isinstance(data, dict), "expected JSON object")
     safe_input(data)
     require(find_project(root) in (None, root), "use the managed project root")
+    if cmd == "task" and data.get("kind") == "read":
+        return tasks.snapshot(root, data, load(root)["revision"])
     if cmd == "dispatch":
         runs.dispatch(root, batch, data.get("revision"))
         return status(load(root))
@@ -958,6 +969,8 @@ def apply(root, cmd, data=None, batch=None):
     with locked(root, None if cmd == "decide" else data.get("revision"), create=cmd == "init") as s:
         if cmd == "init":
             initialize(root, s, data)
+        elif cmd in ("mode", "task", "upgrade"):
+            tasks.operator(root, s, cmd, data, control)
         elif cmd == "record":
             record(root, s, data)
         elif cmd == "workspace":
@@ -993,7 +1006,7 @@ def apply(root, cmd, data=None, batch=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cmd", choices=["init", "status", "check", "record", "decide", "dispatch",
-                                        "pause", "stop", "resume", "report", "workspace", "layout-init",
+                                        "pause", "stop", "resume", "report", "workspace", "mode", "task", "upgrade", "layout-init",
                                         "layout-check", "_run"])
     parser.add_argument("--project", type=Path, required=True)
     parser.add_argument("--batch")
@@ -1004,7 +1017,7 @@ def main():
     try:
         if args.cmd == "_run":
             return 0 if runs.worker(args.project.resolve(), args.batch, args.run_id) else 1
-        data = json.load(sys.stdin) if args.cmd in ("init", "record", "decide", "check") else {}
+        data = json.load(sys.stdin) if args.cmd in ("init", "record", "decide", "check", "mode", "task") else {}
         if args.revision is not None:
             data["revision"] = args.revision
         if args.cancel:

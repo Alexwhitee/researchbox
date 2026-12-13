@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
+import subprocess
 import shutil
 import sys
 from pathlib import Path
@@ -27,10 +30,17 @@ WORKFLOW_TOOLS = {
 def differences(source, target):
     capability = {"result-audit": "paired comparison", "experiment-run": "manifest validation",
                   "result-to-claim": "claim validation"}.get(source.name, "managed workflow")
-    for tool in WORKFLOW_TOOLS.get(source.name, ()):
+    if target.is_symlink() or not target.is_dir():
+        yield f"{source.name}: incompatible installation directory"
+        return
+    tools = set(WORKFLOW_TOOLS.get(source.name, ()))
+    if source.name == "experiment-pipeline":
+        tools.update(p.name for p in (source / "scripts").glob("workflow*.py"))
+        tools.update("../" + p.relative_to(source).as_posix() for p in (source / "assets").rglob("*") if p.is_file())
+    for tool in sorted(tools):
         installed = target / "scripts" / tool
         canonical = ROOT / tool if tool.startswith("contracts/") else source / "scripts" / tool
-        if not installed.is_file():
+        if not installed.is_file() or installed.is_symlink():
             issue = "missing"
         elif installed.read_bytes() != canonical.read_bytes():
             issue = "different (compatibility unknown)"
@@ -39,11 +49,40 @@ def differences(source, target):
         yield f"{source.name}: {installed} {issue}, affects {capability}. Install matching tools in a clean directory."
 
 
+def verify_packages(dest, sources):
+    result = {}
+    errors = []
+    for pack, source in sources:
+        entry = result.setdefault(pack, {"skills": [], "files": {}})
+        target = dest / source.name
+        entry["skills"].append(source.name)
+        errors.extend(differences(source, target))
+        for file in [source / "SKILL.md", *sorted((source / "scripts").rglob("*.py"))]:
+            if file.is_symlink() or "__pycache__" in file.parts:
+                continue
+            installed = target / file.relative_to(source)
+            name = installed.relative_to(dest).as_posix()
+            if installed.is_symlink() or not installed.is_file() or installed.read_bytes() != file.read_bytes():
+                errors.append(name + " missing or different")
+            else:
+                entry["files"][name] = hashlib.sha256(installed.read_bytes()).hexdigest()
+    for entry in result.values():
+        entry["version"] = hashlib.sha256(json.dumps(entry.pop("files"), sort_keys=True).encode()).hexdigest()
+    if "research" in result and not errors:
+        check = subprocess.run([sys.executable, "-I", "-B", str(dest / "experiment-pipeline/scripts/workflow.py"),
+                                "status", "--project", str(dest)], cwd=dest, capture_output=True)
+        if check.returncode:
+            errors.append("cannot load installed workflow")
+    print(json.dumps(dict(packages=result, errors=errors), indent=2))
+    return int(bool(errors))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--agent", choices=AGENT_DIRS, default="codex")
     parser.add_argument("--pack", choices=PACKS, action="append", help="repeat to select packs (default: all)")
     parser.add_argument("--skills-dir", type=Path, help="override the agent's skills directory")
+    parser.add_argument("--verify", action="store_true", help="inspect installed packages without writing")
     parser.add_argument("--list", action="store_true", help="show selected skills without copying")
     parser.add_argument("--strict-compat", action="store_true",
                         help="fail before copying if a retained workflow tool is missing or differs")
@@ -63,6 +102,8 @@ def main() -> int:
     dest = dest.resolve()
     if any(dest.is_relative_to(source.resolve()) for _, source in sources):
         parser.error("the installation directory cannot be inside a source skill")
+    if args.verify:
+        return verify_packages(dest, sources)
     if args.strict_compat:
         issues = [issue for _, source in sources if (dest / source.name).exists() or (dest / source.name).is_symlink()
                   for issue in differences(source, dest / source.name)]
