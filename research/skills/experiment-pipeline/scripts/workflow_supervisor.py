@@ -145,7 +145,9 @@ def prompt(api, root, s):
             "object string in payload. List only newly made or changed relative paths in files, including "
             "all required records. Use event blocked and reason for a genuine blocker. "
             "If authorized-search is present under ideas, read it and use that exact search bundle in the "
-            "novelty decision. Never synthesize search logs. If data are unavailable issue blocked. "
+            "novelty decision. For review_ready, use the commissioned citation-network files and search "
+            "manifests under ideas, or the controller search. Anchor fact bundles in commissioned full texts "
+            "with source_sha256 and exact quotes, or use supplied bundles. Never synthesize search logs. If data are unavailable issue blocked. "
             "For pool use research-idea idea_run init, position, pool only. Each question must be the exact "
             "commissioned question. Vary the mechanisms. For investigate return event investigation with "
             "decision (idea_run decide payload) and supporting search files, never write idea-state or reviews. "
@@ -268,6 +270,9 @@ def commit_event(api, root, revision, work, paths, payload, names):
         require(s["status"] == "active" and s["mode"] == "auto" and not s["pending_decision"],
                 "no longer delegated")
         require(payload["event"] in (*ALLOWED[s["stage"]], "blocked"), "unexpected model event")
+        if payload["event"] == "implementation":
+            require(names or s["scope"].get("commands") and all(local(root, name).is_file()
+                    for name in s["scope"]["commands"]), "no implemented source")
         originals = publish(root, work, s, names, paths)
         try:
             for path, _, contents in originals:
@@ -284,7 +289,13 @@ def commit_event(api, root, revision, work, paths, payload, names):
                 else:
                     atomic(path, old)
             raise
-        s["driver"].update(failures=0, retry_after=0, last_event=payload["event"])
+        driver = s["driver"]
+        marker = digest([s["stage"], s["selected_idea"], s["round"], len(s["batches"]),
+                         len(s.get("idea_reviews", {})), payload["event"]])
+        repeats = driver.get("repeats", 0) + 1 if driver.get("progress") == marker else 0
+        driver.update(failures=0, retry_after=0, last_event=payload["event"], progress=marker, repeats=repeats)
+        if repeats >= 3 and s["status"] == "active":
+            s.update(status="paused", reason="No stage progress after three attempts. Diagnose before resuming.")
         s["driver"].pop("error", None)
 
 

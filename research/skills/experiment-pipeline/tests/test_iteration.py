@@ -58,3 +58,13 @@ def test_switch_within_question(tmp_path):
         workflow.advance_fallback(tmp_path, s, "pilot rejected")
     assert p.call()["selected_idea"] == "I2" and p.out["round"] == 2
     assert p.out["stage"] == "investigate" and p.out["status"] == "active"
+
+
+def test_ready_target_rejects_self_supplied_search_evidence(tmp_path):
+    delegated(tmp_path)
+    with locked(tmp_path) as s:
+        for number in (1, 2, 3):
+            it.review(tmp_path, s, number, ideas.review(number=number))
+        s["target"] = "review_ready"
+        with pytest.raises(ValueError, match="citation network"):
+            it.verified(tmp_path, s)

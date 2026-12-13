@@ -1,7 +1,7 @@
 """Bounded, evidence-driven method changes and independent idea checks."""
 import json
 
-from workflow_state import digest, local, log, read, require
+from workflow_state import local, log, read, require, verify
 
 
 def options(data):
@@ -48,7 +48,8 @@ def pool(root, s):
 
 def current(root, s):
     folder, state = pool(root, s)
-    item = next(i for i in state["pool"] if i["id"] == s["selected_idea"])
+    item = next((i for i in state["pool"] if i["id"] == s["selected_idea"]), None)
+    require(item, "selected idea missing from pool")
     return folder, state, item
 
 
@@ -81,8 +82,40 @@ def review(root, s, number, payload):
 
 
 def verified(root, s):
+    check_sources(root, s)
     _, _, item = current(root, s)
     for i in range(1, 4):
         pointer = item.get("latest", {}).get(str(i), {})
         entry = s.get("idea_reviews", {}).get(pointer.get("sha256"), {})
         require(entry.get("round") == i and entry["idea"] == item["id"], "independent review receipt required")
+
+
+def check_sources(root, s):
+    """The proposer cannot manufacture its own retrieval or full-text provenance."""
+    if s["target"] != "review_ready":
+        return
+    import idea_run
+    folder, state, item = current(root, s)
+    position = idea_run.current_position(folder, state)
+    trusted = s["mandate"]["materials"]
+    hashes = {ref["sha256"]: name for name, ref in trusted.items()}
+    for ref in trusted.values():
+        verify(root, ref)
+    for name in position["networks"]:
+        require((folder / name).relative_to(root).as_posix() in trusted, "unverified citation network")
+    for fact in position["facts"].values():
+        name = (folder / fact["bundle"]).relative_to(root).as_posix()
+        if name in trusted:
+            continue
+        bundle = read(local(root, name))
+        source = hashes.get(bundle["source_sha256"])
+        require(source and fact["quote"] in local(root, source).read_text(encoding="utf-8"),
+                "unverified original source or excerpt")
+    report = idea_run.status(folder, state)
+    require(report["claim_eligible"] and item["id"] in report.get("selected", []),
+            "stale investigation or independent review")
+    for name in item["searches"]:
+        path = (folder / name / "manifest.json").relative_to(root).as_posix()
+        require(path in trusted or path == s.get("search", {}).get("path"), "unverified search manifest")
+        if path not in trusted:
+            verify(root, s["search"])

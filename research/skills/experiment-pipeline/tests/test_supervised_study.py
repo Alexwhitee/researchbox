@@ -35,7 +35,14 @@ def test_delegated_study_resumes_between_steps(tmp_path, monkeypatch, target):
     if strict:
         for i, data in enumerate(SCOPE["data"]):
             write(root/data, [dict(unit_id=f"{i}-{j}", value=3+i) for j in range(100)])
-    scope = dict(SCOPE, materials=["study.txt", "venue.txt"])
+    materials = ["study.txt", "venue.txt"]
+    if strict:
+        (root/"ideas").mkdir()
+        shutil.copyfile(source.root/"ideas/network.json", root/"ideas/network.json")
+        ideas.pool(root/"ideas", "search", ideas.QUERIES)
+        (root/"study.txt").write_text(quote + " " + ideas.QUOTE)
+        materials.extend(["ideas/network.json", "ideas/search/manifest.json", "ideas/search/papers.jsonl"])
+    scope = dict(SCOPE, materials=materials)
     s = workflow.apply(root, "start", dict(goal=ideas.IDEA["question"], scope=scope, billing="fixed",
                                           publication="Synthetic venue",
                                           limits={"wall_seconds":300}, target=target, prepare_only=True))
@@ -52,14 +59,21 @@ def test_delegated_study_resumes_between_steps(tmp_path, monkeypatch, target):
         if stage == "survey":
             folder = work/"ideas"
             idea_run.apply(folder, "init", dict(goal=s["goal"], resources="CPU"))
-            idea_run.apply(folder, "position", ideas.position_input(folder))
+            pos = ideas.position_input(folder)
+            if strict:
+                from workflow_state import sha
+                bundle = read(folder/"source_bundle.json")
+                write(folder/"source_bundle.json", dict(bundle, source_sha256=sha(work/"study.txt")))
+            idea_run.apply(folder, "position", pos)
             idea_run.apply(folder, "pool", dict(candidates=[ideas.IDEA]))
             return dict(event="pool", order=["I1"], reason="one direction"), [
-                p.relative_to(work).as_posix() for p in folder.rglob("*") if p.is_file()]
+                p.relative_to(work).as_posix() for p in folder.rglob("*") if p.is_file() and p.relative_to(work).as_posix() not in materials]
         if stage == "investigate":
             if read_only:
                 reviews.append(message)
                 return ideas.review(number=len(reviews)), []
+            if strict and not reviews:
+                return dict(event="investigation", decision=ideas.keep()), []
             if not (work/"ideas/search").exists():
                 ideas.pool(work/"ideas", "search", ideas.QUERIES)
                 return dict(event="investigation", decision=ideas.keep()), [

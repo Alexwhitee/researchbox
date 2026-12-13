@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 
+import workflow_iteration as iteration
 import workflow_layout as layout
 import workflow_matrix as matrix
 from workflow_policy import verify_evidence
@@ -85,6 +86,8 @@ def visuals(writable):
 def prepare(root, s, data):
     require(s.get("mandate") and s["paper"] == "paper" and s["sufficient"] and s.get("matrix")
             and matrix.coverage(s)["complete"], "incomplete supervised study")
+    require(s.get("selected_idea"), "review-ready needs an independently checked research direction")
+    iteration.verified(root, s)
     paths = layout.inspect(root)["paths"]
     base = paths["paper"] + "/"
     require(data["draft"] == base + "main.tex", "audit main.tex directly")
@@ -106,6 +109,8 @@ def prepare(root, s, data):
 
 
 def check(root, s):
+    if s.get("selected_idea") and s["target"] == "review_ready" and s.get("idea_reviews"):
+        iteration.verified(root, s)
     q = s["quality"]
     for entry in q["inputs"] + q["reviews"] + [q[k] for k in ("pdf", "report") if k in q]:
         verify(root, entry)

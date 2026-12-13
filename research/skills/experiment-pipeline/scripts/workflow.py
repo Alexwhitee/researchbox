@@ -578,7 +578,7 @@ def review_delivery(root, s, *, readonly=False):
         for name in ("draft", "ms_ledger", "links", "visual_links"):
             if name in s["artifacts"]:
                 verify(root, s["artifacts"][name])
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
         detach_delivery(s)
         s.update(stage="write", status="active", reason=f"交付文件已变动，请重新核验稿件与映射。{exc}")
         if readonly:
