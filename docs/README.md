@@ -6,6 +6,7 @@
 |---|---|
 | `USER_GUIDE.md` | 使用手册，也是 Cloudflare 站点手册的内容源 |
 | [RESEARCH_WORKFLOW_REQUIREMENTS.md](RESEARCH_WORKFLOW_REQUIREMENTS.md) | 科研工作流需求、基线审查与确定的产品选项 |
+| [无人值守审阅](AUTONOMOUS_RESEARCH_AUDIT.md) · [实施计划](AUTONOMOUS_RESEARCH_PLAN.md) · [问题跟踪与验收](AUTONOMOUS_RESEARCH_TRACKING.md) | 服务器能力、交付标准、回归结果及实机放行条件 |
 | [连续科研演练](walkthrough/CONTINUOUS_RESEARCH.md) | 人工与自动模式、补证、跨会话恢复、离线验收和真实后端边界 |
 | `NATURE_INTEGRATION.md` | 逐项记录 nature-skills 的能力对应、移植取舍及依赖 |
 | `REVIEW.md` | 仓库审查发现、修复与核验范围 |
