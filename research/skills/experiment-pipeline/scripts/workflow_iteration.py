@@ -1,7 +1,64 @@
 """Bounded, evidence-driven method changes and independent idea checks."""
 import json
+import re
 
-from workflow_state import local, log, read, require, verify
+from workflow_state import artifact, local, log, read, require, verify
+
+
+def discovery_step(s):
+    if "discovery" not in s or s["stage"] != "survey":
+        return None
+    if "baseline" not in s["discovery"]:
+        return "baseline"
+    return "pool" if "synthesis" in s["discovery"] else "synthesis"
+
+
+def record_discovery(root, s, data):
+    import idea_run
+
+    discovery = s["discovery"]
+    if data["event"] == "baseline":
+        fields = ("baseline", "source", "task", "metric", "failure", "reproduction")
+        for key in fields:
+            require(isinstance(data.get(key), str) and data[key].strip(), "missing baseline field: " + key)
+        discovery["baseline"] = {key: data[key] for key in fields}
+        log(s, "baseline", "host", data["baseline"], data["failure"], data["source"])
+        return
+    folder = local(root, data["idea_dir"])
+    state = read(local(folder, "idea-state.json"))
+    position = idea_run.current_position(folder, state)
+    require(not position["gaps"] and not state["pool"], "resolve literature gaps before generating ideas")
+    require(position["baseline"] == discovery["baseline"]["baseline"], "position must address the chosen baseline")
+    report = artifact(root, data["report"])
+    text = verify(root, report).read_text(encoding="utf-8")
+    cited = set(re.findall(r"(?<![A-Za-z0-9])R[1-9]\d*(?![A-Za-z0-9])", text))
+    refs = data.get("survey_refs")
+    require(isinstance(refs, list) and refs and all(isinstance(ref, str) and ref in position["facts"]
+            and ref in cited for ref in refs), "ground the synthesis in survey fact IDs")
+    require(position["closest"] in cited and position["baseline"] in text,
+            "compare the closest work and baseline in the synthesis")
+    s["artifacts"]["survey"] = report
+    discovery["synthesis"] = dict(idea_dir=data["idea_dir"], position=state["position"], survey_refs=refs)
+    log(s, "synthesis", "host", position["closest"], position["test"], report["sha256"])
+
+
+def rank_candidates(root, s, data, state, ids):
+    review = s["discovery"]["synthesis"]
+    verify(root, s["artifacts"]["survey"])
+    require(data["idea_dir"] == review["idea_dir"] and state["position"] == review["position"],
+            "candidate pool changed the reviewed position")
+    import idea_run
+    idea_run.current_position(local(root, review["idea_dir"]), state)
+    ranking = data.get("assessment")
+    require(isinstance(ranking, dict) and set(ranking) == set(ids), "assess every candidate")
+    for row in ranking.values():
+        require(isinstance(row, dict) and all(isinstance(row.get(k), str) and row[k].strip()
+                for k in ("gap", "counterexample", "probe", "cost", "stop")),
+                "explain the gap, counterexample, probe, cost and stop condition")
+    require(isinstance(data.get("order"), list) and len(data["order"]) == len(ids)
+            and set(data["order"]) == set(ids), "rank every available direction")
+    s["discovery"]["assessment"] = {cid: ranking[cid] for cid in data["order"]}
+    s["discovery"]["order"] = data["order"]
 
 
 def options(data):
@@ -14,6 +71,8 @@ def options(data):
 
 
 def select(api, root, s, reason, proposal=None):
+    if "discovery" in s and s["stage"] == "audit":
+        return False
     if not s.get("mandate") or "G4" in s["human_gates"] or not api.remaining(s)["wall_seconds"]:
         return False
     history = s.setdefault("iterations", [])
@@ -40,6 +99,9 @@ def pool(root, s):
     import idea_run
     folder = local(root, s["idea_dir"])
     state = read(local(folder, "idea-state.json"))
+    if "discovery" in s:
+        require(state["position"] == s["discovery"]["synthesis"]["position"], "changed research position")
+        verify(root, s["artifacts"]["survey"])
     require(state["tasks"] == idea_run.TASKS and all(
         i["idea"]["question"].strip() == s["mandate"]["question"].strip() for i in state["pool"]),
         "keep the commissioned question and three review rounds")

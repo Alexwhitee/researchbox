@@ -9,6 +9,13 @@ def register(root, s, plan, data):
         return
     batches = data.get("matrix")
     require(isinstance(batches, list) and batches, "register the experiment matrix before implementation")
+    if "discovery" in s:
+        pilots = [b for b in batches if b["kind"] in ("trial", "pilot")]
+        require(len(pilots) == 1, "register one development comparison per round")
+        require(len({job["card_id"] for job in pilots[0]["jobs"]}) == 1,
+                "use a single development card with all seeds")
+        if s.get("comparison"):
+            require(pilots[0].get("comparison") is True, "use the frozen development comparison")
     cards = {c["id"]: c for c in plan["cards"]}
     enrolled, rows, roles = {}, [], {}
     for index, batch in enumerate(batches):
@@ -27,6 +34,9 @@ def register(root, s, plan, data):
                     "mismatched data role")
             require(len(card["datasets"]) == 1 and len(card["baselines"]) <= 1,
                     "split each dataset, baseline and configuration into its own card")
+            if "discovery" in s and batch["kind"] in ("trial", "pilot"):
+                require(kind == "required" and card["baselines"] == [s["protocol"]["baseline"]],
+                        "required pilot must use the selected baseline")
             condition = card.get("when_success")
             require((kind == "conditional" and condition in card["dependencies"]) or
                     (kind != "conditional" and not condition), "conditional card requires a success dependency")
@@ -53,6 +63,12 @@ def register(root, s, plan, data):
         if claim["primary"] and s["target"] != "pilot":
             require(any(r["claim"] == claim["id"] and r["requirement"] == "required"
                         and batches[r["index"]]["kind"] == "full" for r in rows), "missing main comparison")
+            if "discovery" in s:
+                require(any(r["claim"] == claim["id"] and r["requirement"] == "required"
+                            and cards[r["card"]]["baselines"] == [s["protocol"]["baseline"]]
+                            and r["mode"] != "ablation"
+                            and batches[r["index"]]["kind"] == "full" for r in rows),
+                        "include the selected baseline in the formal comparison")
     if s["target"] == "review_ready":
         import workflow_statistics
         rule = s["protocol"].get("statistics")

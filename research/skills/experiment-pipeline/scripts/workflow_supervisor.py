@@ -109,6 +109,8 @@ def enroll(root, s, data):
     require(isinstance(materials, list) and all(not any(x.startswith(".") for x in Path(n).parts)
             and n not in s["scope"].get("data", []) for n in materials), "invalid commissioned materials")
     s["mandate"]["materials"] = {name: artifact(root, name) for name in materials}
+    if s["stage"] == "survey" and requirements(s) and not s.get("idea_dir"):
+        s.setdefault("discovery", {})
     s["driver"] = dict(calls=0, failures=0, retry_after=0)
     log(s, "supervisor", "human", "enroll", s["goal"], digest(s["mandate"]))
 
@@ -126,6 +128,25 @@ def start(api, root, data):
                     "enroll an idle, open project")
         enroll(root, s, data)
     return api.status(s)
+
+
+DISCOVERY = {
+    "baseline": "Return event baseline. Identify a reproducible strong baseline first. Return baseline (name), source (paper or repo), "
+                "task, metric, failure (hypothesis), reproduction (command or plan). Separate published and rerun scores.",
+    "synthesis": "Return event synthesis. Find surveys and recent primary work in authorized sources. Use research-idea init "
+                 "(reuse existing state if present) and position only. Use the chosen baseline verbatim. "
+                 "Compare surveys, closest methods, failure modes and competing explanations in a report. "
+                 "Return idea_dir, report (relative path), survey_refs (survey fact IDs cited in the report). "
+                 "Include closest fact ID and baseline name. Block if evidence is missing.",
+    "pool": "Return event pool. Reuse the frozen position. Run only idea_run pool. Rank distinct mechanisms by novelty, "
+            "falsifiability, likely impact and cost. Return order, reason and assessment keyed by candidate ID "
+            "with nonempty gap, counterexample, probe, cost and stop strings for each candidate.",
+}
+
+
+def allowed_events(s):
+    discovery = iteration.discovery_step(s)
+    return (discovery,) if discovery else ALLOWED[s["stage"]]
 
 
 def prompt(api, root, s):
@@ -148,11 +169,16 @@ def prompt(api, root, s):
             "novelty decision. For review_ready, use the commissioned citation-network files and search "
             "manifests under ideas, or the controller search. Anchor fact bundles in commissioned full texts "
             "with source_sha256 and exact quotes, or use supplied bundles. Never synthesize search logs. If data are unavailable issue blocked. "
-            "For pool use research-idea idea_run init, position, pool only. Each question must be the exact "
+            "For new pools use research-idea. Each question must be the exact "
             "commissioned question. Vary the mechanisms. For investigate return event investigation with "
             "decision (idea_run decide payload) and supporting search files, never write idea-state or reviews. "
             "After independent AI reviews return eligible with the report or fallback. On rejection or weak "
-            "formal results optionally attach improvement with method, cause, prediction. "
+            "development results attach a distinct improvement with method, cause, prediction or explain "
+            "why to switch. Never tune on holdout results. Use the chosen baseline and metric in the plan. "
+            "Use one required development card with all seeds, same data and baseline across rounds. "
+            "Include that exact baseline on the development card and a required full card per primary claim. "
+            "Measure the baseline on each seed. Use comparison=true for a registered fixed comparison. "
+            f"{DISCOVERY.get(iteration.discovery_step(s), '')} "
             "Plan event must include matrix, an ordered list of batch events (omit id and event). One card per "
             "dataset, configuration and baseline, all seeds in its batch. Set card requirement to required, "
             "conditional (when_success dependency) or optional. Use one combined trial then full batches. "
@@ -160,7 +186,7 @@ def prompt(api, root, s):
             "(known bounds on each arm), minimum (positive), alpha (0.05), comparisons (family size), "
             "independence (justification). Use independent unit_id records. Every metrics.json must include "
             "observations: [{unit_id, candidate, baseline}] for all units plus mean primary metric and baseline. "
-            f"Permitted events: {ALLOWED.get(s['stage'])}. Skill directory: {tasks.SKILLS}. "
+            f"Permitted events: {allowed_events(s)}. Skill directory: {tasks.SKILLS}. "
             + json.dumps(context, ensure_ascii=False) + "\n"
             + (guide / "continuous-workflow.md").read_text(encoding="utf-8")
             + ("\n" + paper.GUIDE if s["stage"] == "write" and s["target"] == "review_ready" else ""))
@@ -247,6 +273,8 @@ def publish(root, work, s, names, paths):
             base, _ = workflow_workspace.source(root, s)
         else:
             require(any(Path(paths[r]) in Path(name).parents for r in roles), "file outside stage")
+        if "discovery" in s:
+            require(name != s["artifacts"].get("survey", {}).get("path"), "protected synthesis")
         require(name not in s["mandate"]["materials"] and name not in s["scope"].get("data", [])
                 and Path(name).parts[0] != "runs" and "authorized-search" not in Path(name).parts
                 and (s["stage"] != "write" or name not in {s["artifacts"][k]["path"] for k in
@@ -269,7 +297,7 @@ def commit_event(api, root, revision, work, paths, payload, names):
     with locked(root, revision) as s:
         require(s["status"] == "active" and s["mode"] == "auto" and not s["pending_decision"],
                 "no longer delegated")
-        require(payload["event"] in (*ALLOWED[s["stage"]], "blocked"), "unexpected model event")
+        require(payload["event"] in (*allowed_events(s), "blocked"), "unexpected model event")
         if payload["event"] == "implementation":
             require(names or s["scope"].get("commands") and all(local(root, name).is_file()
                     for name in s["scope"]["commands"]), "no implemented source")

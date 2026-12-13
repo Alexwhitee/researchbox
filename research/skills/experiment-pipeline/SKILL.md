@@ -32,6 +32,8 @@ metadata:
 
 只处理明确委托的范围。受管课题临时单项、模式切换和版本升级见[服务器运行指南](references/server.md)。未受管单项直接交对应技能。
 
+有计算额度的完整服务器委托先核对 `status.next`。按 `baseline`、`synthesis`、`pool` 分步提交基线定位、综述证据、候选优先级。宿主直接管理新实验课题时在 `init` 加 `baseline_first:true`。具体字段见[连续科研流程](references/continuous-workflow.md)。仅在开发集调整方案，独立集用于最终检验。
+
 新课题先用 `python scripts/workflow.py layout-init --project <课题根目录>` 初始化目录。旧课题用 `python scripts/workflow.py layout-check --project <课题根目录>` 核对路径并按需登记。默认位置和接入方式见[科研课题目录与命名](references/project-layout.md)。
 
 先区分请求范围。完整课题用 `python scripts/workflow.py status --project <课题根目录>`，从当前技能目录调用。新课题默认只问选题 G1、全量 G3。明确四处确认时加资源 G2、结果 G4。全自动没有人工节点。每处的提问和自动判断见[决策规则](references/decision-points.md)。有受管记录时，直接点名执行技能也须遵守同一决定。下列路由步骤适用于普通咨询。

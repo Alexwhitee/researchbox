@@ -22,6 +22,28 @@
 - 允许按 idea 隔离时设置 `scope.worktree:true`。可在 `init` 指定 `base_commit`。缺省基线为首次登记工作区时的 Git HEAD，后续独立 idea 复用该 commit。
 - 已有研究材料可用 `import_contract` 指向已核实的论文合同，有历史正式结果再加 `manifests` 路径数组。只分析无法核实的历史材料可设 `audit_only:true`，交接限制及缺项。历史材料不会授予新运行权限。
 
+## 先确定基线，再筛选方法
+
+从调查阶段开始、有正数计算时限的服务器实验委托默认采用以下步骤。宿主用 `init` 管理新实验时可加 `"baseline_first":true`。已有监督记录沿用原协议。外层阶段保持 `survey`，逐步读取 `status.next` 和 `discovery`，每次提交一个事件。缺材料时说明具体缺口，禁止编造检索或复现记录。
+
+1. `baseline` 用可追溯的论文或实现确定强对照。记录拟检验的失败模式，区分公开分数、复现计划和已核验的运行。可用 `paper-reproduction` 检查上游环境、版本、输入与分数差异。
+2. `synthesis` 先在 ideas 执行 research-idea 的 init 和 position。复用已初始化的调查。检索领域综述和最近的原论文，按机制比较最简单替代解释与研究缺口。在报告中写明基线原名、最近工作和综述的 R 编号。每个编号都要在 position.facts 中有来源。综述身份和论据含义由研究者复核。
+3. `pool` 复用已有 position，运行 idea_run 的 pool。按新意、可证伪性、影响和成本排序。为每个 ID 给出反例、最小对照、花费与淘汰标准。示例只展示一行，实际须覆盖全部有效候选。
+
+```json
+{"event":"baseline","baseline":"TODO ledger","source":"https://github.com/genglinliu/PMBench","task":"提醒时机","metric":"set_f1","failure":"改期后仍选择旧动作","reproduction":"锁定 v9、同一模型和查询预算复跑"}
+```
+
+```json
+{"event":"synthesis","idea_dir":"ideas","report":"literature/survey.md","survey_refs":["R2"]}
+```
+
+```json
+{"event":"pool","idea_dir":"ideas","order":["I1"],"reason":"可以用成对样本区别两种解释","assessment":{"I1":{"gap":"旧触发条件仍有效","counterexample":"简单退役即可","probe":"保持触发信号，改变修订历史","cost":"一次 CPU 先导","stop":"相同召回下没有减少误报"}}}
+```
+
+计划沿用基线名和指标。每轮用一张 required 的 trial 或 pilot 卡列全种子，各主论断至少有一个与该基线的必做正式对照。以第一次审查通过完整性检查的先导输出固定开发集、划分、种子、各种子样本数和基线分数，见 `status.development`。它检查跨轮一致性，独立复现仍需运行凭证。已登记固定评测时给开发批次加 `comparison:true`。训练随机性较大的对照应先固定推理输出和评分器。先导否决后才按有界预算迭代方法或换候补，独立集不足以支持主张时按原方案补证或交付局限。保留负结果。
+
 ## 调查和设计
 
 以下均为 `record` 输入。科学判断由宿主根据实际证据提交，不从示例复制。

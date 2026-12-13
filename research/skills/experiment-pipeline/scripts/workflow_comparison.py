@@ -91,6 +91,29 @@ def check(root, s, spec, file_hash=None):
     hash_ref.finish()
 
 
+def check_development(s, spec):
+    frozen = s.get("development")
+    if not frozen or spec["kind"] not in ("pilot", "trial"):
+        return
+    require(all(spec[k] == frozen[k] for k in ("data", "units", "split"))
+            and sorted(str(j["seed"]) for j in spec["jobs"]) == sorted(frozen["scores"]),
+            "keep the original development data, split and seeds across ideas")
+
+
+def record_development(root, s, batch, outcome):
+    if "discovery" not in s or batch["kind"] == "smoke":
+        return
+    scores = {}
+    for job in batch["jobs"]:
+        result = read(verify(root, job["metrics"]))
+        seed = str(job["seed"])
+        require(seed not in scores, "use one development comparison per seed")
+        scores[seed] = dict(n=result["n"], baseline=metric(result, "baseline"))
+    record = dict(data=batch["data"], units=batch["units"], split=batch["split"], scores=scores)
+    require(s.setdefault("development", record) == record, "development baseline or sample count changed")
+    log(s, "development", "system", outcome, s["protocol"]["baseline"], batch["fingerprint"])
+
+
 def record_result(root, s, batch, outcome):
     if not batch.get("comparison"):
         return

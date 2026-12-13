@@ -61,6 +61,10 @@ def initialize(root, s, data):
              budget=dict(limits=limits(data.get("limits", {})), consumed=limits({}), reserved=limits({})),
              scope=scope_check(data.get("scope", {})), pilot_only=False)
     require(s["paper"] in ("paper", "thesis"), "unknown paper type")
+    if data.get("baseline_first") is True:
+        require(target not in ("survey", "ideas", "plan", "implementation") and not data.get("import_contract"),
+                "baseline_first requires a new experimental study")
+        s["discovery"] = {}
     if "base_commit" in data:
         s["base_commit"] = workspaces.commit(root, data["base_commit"])
     log(s, "start", "human", target, s["goal"])
@@ -263,6 +267,8 @@ def register_pool(root, s, data):
     result = idea_run.apply(folder, "status", {})
     require(result["next"] != "position", "complete research positioning first")
     ids = [i["id"] for i in state["pool"] if result["candidates"].get(i["id"], {}).get("action") != "retire"]
+    if "discovery" in s:
+        iteration.rank_candidates(root, s, data, state, ids)
     s["idea_dir"] = data["idea_dir"]
     if s.get("mandate"):
         iteration.pool(root, s)
@@ -284,6 +290,11 @@ def register_plan(root, s, data):
     require(s.get("idea_dir") or "contract" in s["artifacts"], "select an idea or import a verified contract")
     if s.get("idea_dir"):
         verify_idea(root, s)
+    if "discovery" in s:
+        chosen = s["discovery"]["baseline"]
+        verify(root, s["artifacts"]["survey"])
+        require(all(data["protocol"].get(k) == chosen[k] for k in ("baseline", "metric")),
+                "plan must test the selected baseline and metric")
     if "depends_on" in data:
         dependency = data["depends_on"]
         key = workspaces.idea_key(s, dependency["idea_id"])
@@ -367,6 +378,7 @@ def review_trial(root, s, data):
     runs.check_batch_source(root, s, b)
     comparison.check(root, s, b)
     outcome = validate_trial(root, s, b, data)
+    comparison.record_development(root, s, b, outcome)
     comparison.record_result(root, s, b, outcome)
     log(s, "trial", "host", outcome, data["reason"], b["fingerprint"])
     s["checks"]["smoke"] = b["snapshot"]["sha256"]
@@ -741,6 +753,12 @@ def record(root, s, data):
         repair(root, s, data)
         return
     require(s["status"] == "active" and not s["pending_decision"], "paused, finished or awaiting a decision")
+    discovery = iteration.discovery_step(s)
+    if discovery and event not in ("blocked", "comparison"):
+        require(event == discovery, "expected discovery event: " + discovery)
+        if event != "pool":
+            iteration.record_discovery(root, s, data)
+            return
     if event == "comparison":
         comparison.register(root, s, artifact_inputs(root, s, data, baseline="baseline"))
     elif event == "blocked":
@@ -811,7 +829,7 @@ def record(root, s, data):
 
 def status(s):
     pending = s["pending_decision"]
-    next_action = NEXT[s["stage"]]
+    next_action = iteration.discovery_step(s) or NEXT[s["stage"]]
     if s["stage"] == "write" and s["paper"] == "thesis":
         next_action = "thesis-pipeline: chapter evidence and revision guidance"
     if pending:
@@ -824,6 +842,9 @@ def status(s):
            "status", "scope", "pending_decision", "selected_idea", "backup_ideas", "artifacts", "checks",
            "reason", "revisions", "revision_reason", "unresolved", "summary", "warnings", "writable", "impact", "impact_locations", "previous_draft",
            "recommendation", "limitations", "idea_dir", "plan", "attempts") if k in s}
+    if "discovery" in s:
+        out["discovery"] = s["discovery"]
+        out["development"] = s.get("development")
     finished = s["status"] == "finished"
     delivery = s.get("delivery_type", "draft" if "draft" in s["artifacts"] else "report") if finished else None
     goal = "draft" if s["target"] == "auto" else s["target"]
@@ -903,6 +924,14 @@ def report(root, s):
              "", "## 本轮结论", "", summary, "", "## 成果与证据", ""]
     for k, ref in s["artifacts"].items():
         lines.append(f"- [{labels.get(k, k)}]({project_link(ref['path'])})")
+    if s.get("discovery", {}).get("baseline"):
+        chosen = s["discovery"]["baseline"]
+        lines.extend([f"- 基线 {chosen['baseline']} · {chosen['metric']} · {chosen['source']}",
+                      f"- 待验证失败模式 {chosen['failure']}", f"- 复现方案 {chosen['reproduction']}"])
+        for cid in s["discovery"].get("order", []):
+            row = s["discovery"]["assessment"][cid]
+            lines.append(f"- {cid} · {row['gap']} · 反例 {row['counterexample']} · "
+                         f"验证 {row['probe']} · 预算 {row['cost']} · 停止条件 {row['stop']}")
     if s.get("plan"):
         lines.append(f"- [实验计划]({project_link(s['plan'])})")
     scope = out["evidence_scope"]

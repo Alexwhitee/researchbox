@@ -58,16 +58,29 @@ def test_delegated_study_resumes_between_steps(tmp_path, monkeypatch, target):
 
         if stage == "survey":
             folder = work/"ideas"
+            step = workflow.status(load(root))["next"]
+            if step == "baseline":
+                return dict(event="baseline", baseline=protocol["baseline"], source="fixture",
+                            task="rank", metric="score", failure="noise", reproduction="local CPU"), []
+            if step == "pool":
+                idea_run.apply(folder, "pool", dict(candidates=[ideas.IDEA]))
+                assessment = dict(gap="variance", counterexample="bias", probe="paired", cost="10s", stop="no gain")
+                return dict(event="pool", order=["I1"], reason="one direction", assessment={"I1": assessment}), [
+                    p.relative_to(work).as_posix() for p in folder.rglob("*") if p.is_file()
+                    and not (root / p.relative_to(work)).exists()] + ["ideas/idea-state.json"]
+            assert step == "synthesis"
             idea_run.apply(folder, "init", dict(goal=s["goal"], resources="CPU"))
-            pos = ideas.position_input(folder)
+            pos = dict(ideas.position_input(folder), baseline=protocol["baseline"])
             if strict:
                 from workflow_state import sha
                 bundle = read(folder/"source_bundle.json")
                 write(folder/"source_bundle.json", dict(bundle, source_sha256=sha(work/"study.txt")))
             idea_run.apply(folder, "position", pos)
-            idea_run.apply(folder, "pool", dict(candidates=[ideas.IDEA]))
-            return dict(event="pool", order=["I1"], reason="one direction"), [
-                p.relative_to(work).as_posix() for p in folder.rglob("*") if p.is_file() and p.relative_to(work).as_posix() not in materials]
+            (work/"literature").mkdir(exist_ok=True)
+            (work/"literature/review.md").write_text("R1 fixed rank")
+            return dict(event="synthesis", idea_dir="ideas", report="literature/review.md", survey_refs=["R1"]), [
+                p.relative_to(work).as_posix() for p in folder.rglob("*") if p.is_file()
+                and p.relative_to(work).as_posix() not in materials] + ["literature/review.md"]
         if stage == "investigate":
             if read_only:
                 reviews.append(message)
@@ -84,7 +97,7 @@ def test_delegated_study_resumes_between_steps(tmp_path, monkeypatch, target):
             plan = read(source.root/"experiment_cards.json")
             plan["cards"] = plan["cards"][:2]
             for c in plan["cards"]:
-                c.update(requirement="required", baselines=["fixed"])
+                c.update(requirement="required", baselines=[protocol["baseline"]])
             name = "experiments/experiment-cards.json"
             write(work/name, plan)
             return dict(event="plan", protocol=protocol, matrix=[source.spec(1), source.spec(2)]), [
@@ -162,4 +175,6 @@ os.execv(cmd[0], cmd)
         s = workflow.apply(root, "supervise", dict(once=True))
         assert not s["driver"].get("error"), s["driver"]
     assert s["target_met"] and s["delivery_type"] == target and len(reviews) == 3
+    assert s["discovery"]["order"] == ["I1"]
+    assert s["development"]["scores"]["0"] == {"n": 100 if strict else 2, "baseline": 1}
     assert len(list(root.glob("runs/E*/*/run_manifest.json"))) == 2

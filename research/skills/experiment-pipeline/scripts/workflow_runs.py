@@ -395,6 +395,7 @@ def prepare(root, s, data):
         spec["fallback_policy"] = policy["decision"]
     file_hash.finish()
     spec.update(dataset_hash=dataset_hash, data_identity=identity, units=units, checked_units=checked_units)
+    comparison.check_development(s, spec)
     if s["protocol"].get("statistics"):
         require(ids and (kind in TRIAL or checked_units), "need independent unit IDs for automatic verification")
         spec.update(statistics=s["protocol"]["statistics"], metric=s["protocol"]["metric"])
