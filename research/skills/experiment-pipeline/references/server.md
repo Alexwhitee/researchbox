@@ -53,3 +53,11 @@ scope.queue_seconds 表示允许 GPU 作业从派发到领取的等待时间，�
 ```
 
 每个输入有唯一 unit_id。每个 metrics.json 除 split、seed、n、主指标及 baseline 均值外，提供 observations 数组，逐项含 unit_id、candidate、baseline。当前协议不允许丢弃、重复独立单位或事后排除。按独立单位先平均重复种子，按预登记比较数校正 Hoeffding 区间。只有下界达到实际效应阈值才支持主张，上界小于零为反向证据，其余为证据不足。独立性、方法适配性与对照公平性仍需审查。该方法不适用于无界指标或相关样本。区间与判定保存在 evidence_scope 的 metric 字段中。
+
+## 从初稿到送审候选稿
+
+新建完整论文委托 start 默认目标 review_ready，旧 init 和已有课题保留目标。显式指定 target=draft 可在原初稿门停止。初版自动送审适用于英文单文件 LaTeX、BibTeX、pdflatex、pdfinfo 和上述配对统计协议。安装 research 和 paper 包。已授权的最新刊会要求及每篇引用的含 DOI 原文文本放入 scope.materials，模板依赖放在项目 paper 下并逐项加入 materials。启动时固定哈希。无可核来源时不能放行。DOI 和摘录本地匹配并不能单独证明引用真实或规则为最新版本，仍须审读原文和日期。
+
+用 main.tex 本身制作稿件账本。文内使用 `\cite{key}`，含摘要、引言、相关工作、方法、实验、讨论、局限与结论。用 `\input{tables/results.tex}` 和 `\input{figures/results.tex}` 嵌入由复算结果生成的表与效果图。正文放在主文件，sections 保存分节导出。draft 事件给出 venue_source 和 citations，后者按键列出 source、doi、quote，并保留原来的完整性、统计、引用及账本检查。真实编译在独立临时环境执行。
+
+监督程序用四个独立只读上下文核验贡献、方法、复现、写作与合规。模拟审稿用 review-simulator 的问题账本和复审规则，按问题回到改稿、审计或实验设计。复审要求新的定位及原文引文。达返修上限仍有问题，或缺少材料时只交付已有成果。质量记录在 `outputs/experiment-pipeline/quality.json`。不会投稿、联系审稿人或代表作者声明真实同行评审。

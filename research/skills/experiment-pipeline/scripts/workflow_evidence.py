@@ -373,7 +373,7 @@ def verify_evidence(root, s):
 
 def evidence_scope(s):
     current = (s.get("evidence_version") == VERSION and "ledger" in s["artifacts"]
-               and s["stage"] in ("write", "conclude", "done") and s["status"] != "stopped")
+               and s["stage"] in ("write", "compile", "review", "conclude", "done") and s["status"] != "stopped")
     return dict(scope="managed", evidence_version=VERSION, project_id=s["project_id"], revision=s["revision"],
                 round=s["round"], valid=current, claims=s.get("findings", []) if current else [],
                 reasons=[s["evidence_error"]] if s.get("evidence_error") else [])

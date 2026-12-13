@@ -22,6 +22,7 @@ import workflow_runs as runs
 import workflow_tasks as tasks
 import workflow_iteration as iteration
 import workflow_matrix as matrix
+import workflow_paper as paper
 import workflow_workspace as workspaces
 
 REPORT = layout.REPORT
@@ -34,6 +35,7 @@ NEXT = {"survey": "research-idea: position and pool", "choose": "choose directio
         "running": "resume to reconcile existing work", "verify": "review smoke and pilot evidence",
         "audit": "result-audit, result-to-claim, analysis", "conclude": "review outcomes",
         "supplement": "prepare minimal supplement", "improve": "diagnose and record affected scope",
+        "compile": "compile audited manuscript", "review": "independent AI review",
         "write": "paper-pipeline: draft and integrity-audit", "done": "deliver artifacts"}
 
 
@@ -53,7 +55,7 @@ def finish(s, reason, delivery=None):
 def initialize(root, s, data):
     require(isinstance(data["goal"], str) and data["goal"].strip(), "research goal required")
     target = data.get("target", "auto")
-    require(target in ("auto", "survey", "ideas", "plan", "implementation", "pilot", "analysis", "draft"),
+    require(target in ("auto", "survey", "ideas", "plan", "implementation", "pilot", "analysis", "draft", "review_ready"),
             "unknown target")
     s.update(mode=data.get("mode", "default"), controls_version=1, goal=data["goal"], human_gates=gates(data), target=target, paper=data.get("paper", "paper"),
              budget=dict(limits=limits(data.get("limits", {})), consumed=limits({}), reserved=limits({})),
@@ -526,7 +528,8 @@ def analyze(root, s, data):
 
 def detach_delivery(s):
     s["previous_draft"] = s["artifacts"].pop("draft")
-    for name in ("ms_ledger", "links", "visual_links"):
+    s.pop("quality", None)
+    for name in ("ms_ledger", "links", "visual_links", "quality", "pdf"):
         s["artifacts"].pop(name, None)
 
 
@@ -544,7 +547,7 @@ def review_delivery(root, s, *, readonly=False):
         s["reason"] = "合同已恢复，须重新审计。"
         if not readonly:
             s["status"] = "active"
-    if "ledger" in s["artifacts"] and s["stage"] in ("write", "conclude", "done"):
+    if "ledger" in s["artifacts"] and s["stage"] in ("write", "compile", "review", "conclude", "done"):
         try:
             verify_evidence(root, s)
         except (ValueError, OSError, KeyError, TypeError) as exc:
@@ -565,9 +568,13 @@ def review_delivery(root, s, *, readonly=False):
             elif readonly:
                 s["status"] = "recovery_required"
             return
-    if "draft" not in s["artifacts"] or s["stage"] != "done" or s["status"] != "finished":
+    if "draft" not in s["artifacts"] or s["stage"] not in ("done", "compile", "review"):
+        return
+    if s["stage"] == "done" and s["status"] != "finished":
         return
     try:
+        if s.get("quality"):
+            paper.check(root, s)
         for name in ("draft", "ms_ledger", "links", "visual_links"):
             if name in s["artifacts"]:
                 verify(root, s["artifacts"][name])
@@ -792,6 +799,9 @@ def record(root, s, data):
             fields.update(ms_ledger="ms_ledger", links="links")
         data = artifact_inputs(root, s, data, **fields)
         finish_draft(root, s, data)
+        if s["target"] == "review_ready":
+            paper.prepare(root, s, data)
+            return
         finish(s, "已交付本地稿件和证据链接，未向外部发布。", "draft")
     else:
         raise ValueError(f"event {event} not allowed at {stage}")
@@ -810,7 +820,7 @@ def status(s):
         next_action = s["status"]
     out = {k: s[k] for k in ("project_id", "revision", "goal", "target", "mode", "controls_version", "upgrade_backup", "takeover", "round", "human_gates", "stage",
            "status", "scope", "pending_decision", "selected_idea", "backup_ideas", "artifacts", "checks",
-           "reason", "summary", "warnings", "writable", "impact", "impact_locations", "previous_draft",
+           "reason", "revisions", "revision_reason", "unresolved", "summary", "warnings", "writable", "impact", "impact_locations", "previous_draft",
            "recommendation", "limitations", "idea_dir", "plan", "attempts") if k in s}
     finished = s["status"] == "finished"
     delivery = s.get("delivery_type", "draft" if "draft" in s["artifacts"] else "report") if finished else None
@@ -821,6 +831,9 @@ def status(s):
                remaining_work=[] if met else [goal], recovery_action=None if met else s.get("reason") or next_action,
                quality_status="passed" if delivery == "review_ready" else
                "draft_only" if delivery == "draft" else "unverified")
+    if s.get("quality"):
+        out["review_progress"] = dict(version=s["quality"]["version"], completed=len(s["quality"]["reviews"]),
+                                      required=len(paper.ROLES))
     if s.get("matrix"):
         out["coverage"] = matrix.coverage(s)
     if "mandate" in s:
