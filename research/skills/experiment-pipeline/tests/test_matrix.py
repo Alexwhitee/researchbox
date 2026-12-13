@@ -1,0 +1,59 @@
+import pytest
+from scenario import Project, workflow, load, read, write
+from workflow_state import locked
+import workflow_matrix as matrix
+
+
+def prepared(root):
+    p = Project(root, mode="auto")
+    p.prepare()
+    with locked(root) as s:
+        plan = read(root / s["plan"])
+        batches = []
+        for i, c in enumerate(plan["cards"], 1):
+            c.update(requirement="required" if i < 4 else "optional", baselines=["fixed"])
+            spec = p.spec(i)
+            if i > 1:
+                spec["kind"] = "full"
+            batches.append(spec)
+        write(root / s["plan"], plan)
+        matrix.register(root, s, plan, dict(matrix=batches))
+    return p
+
+
+def test_matrix_auto_dispatch_and_audit(tmp_path):
+    import workflow_supervisor as driver
+    p = prepared(tmp_path)
+    for i in (1, 2, 3):
+        if i < 3:
+            driver.step(workflow, tmp_path, load(tmp_path))
+        assert p.call()["stage"] == "dispatch"
+        driver.step(workflow, tmp_path, load(tmp_path))
+        assert p.call()["coverage"]["remaining"] == 3-i
+        if i == 1:
+            from scenario import TRIAL
+            p.event("trial", **TRIAL)
+        elif i == 2:
+            p.analyze()
+    assert p.call()["coverage"]["complete"]
+    assert p.out["coverage"]["rows"][-1]["status"] == "not_applicable"
+
+
+def test_input_and_command_binding(tmp_path):
+    p = prepared(tmp_path)
+    spec = p.spec(1)
+    spec["jobs"][0]["seed"] = 22
+    with pytest.raises(ValueError, match="matrix"):
+        p.event("batch", **spec)
+    write(tmp_path / "val.json", [9])
+    with pytest.raises(ValueError, match="changed input"):
+        matrix.next_batch(tmp_path, load(tmp_path))
+
+
+def test_holdout_across_rounds(tmp_path):
+    p = Project(tmp_path, mode="auto")
+    p.full()
+    s = load(tmp_path)
+    s["round"] += 1
+    with pytest.raises(ValueError, match="independent"):
+        workflow.runs.prepare(tmp_path, s, dict(p.spec(2), id="Fresh"))

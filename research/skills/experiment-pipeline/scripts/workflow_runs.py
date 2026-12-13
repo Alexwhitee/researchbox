@@ -24,6 +24,7 @@ import workflow_comparison as comparison
 import run_manifest as runner
 import validate_cards as cards
 import workflow_workspace as workspaces
+import workflow_matrix as matrix
 
 TRIAL = ("smoke", "pilot", "trial")
 FORMAL = ("full", "supplement")
@@ -216,6 +217,8 @@ def check_inputs(root, s, spec):
     plan = projected(root, s)
     index = {c["id"]: c for c in plan["cards"]}
     for j in spec["jobs"]:
+        for ref in j.get("inputs", []):
+            verify(root, ref, file_hash)
         if j.get("paired"):
             paired_tool()
             for entry in pair_files(j["paired"]):
@@ -256,6 +259,7 @@ def check_inputs(root, s, spec):
 
 
 def prepare(root, s, data):
+    matrix.bind(root, s, data)
     kind = data["kind"]
     require(kind in TRIAL + FORMAL, "invalid batch kind")
     comparing = data.get("comparison", False)
@@ -292,12 +296,17 @@ def prepare(root, s, data):
                 and all(b["data"]["sha256"] != source["sha256"] for b in s["batches"] if b["kind"] in TRIAL),
                 "need an independent evaluation set")
         trials = [b for b in s["batches"] if b["kind"] in TRIAL and b["status"] == "success"]
+        trials.extend(b for b in s["batches"] if b["kind"] in FORMAL and b["round"] != s["round"]
+                      and any(j.get("started") or j.get("manifest") for j in b["jobs"]))
         checked_units = independent(root, trials, identity, ids, file_hash)
     require(not set(data["sources"]).intersection(scope.get("data", [])), "data must stay outside source snapshot")
     source_root, idea = workspaces.source(root, s)
     pilot_evaluator = s["checks"].get("pilot_evaluator") if kind in FORMAL else None
     evaluator = fixed or (s["comparisons"][pilot_evaluator] if pilot_evaluator else None)
     snap = snapshot(root, data["sources"], source_root, evaluator["evaluator"] if evaluator else ())
+    if s.get("mandate"):
+        require(set(snap["files"]) <= set(scope.get("sources", []) + scope.get("commands", [])),
+                "source outside authorized files")
     gpu = data.get("gpu", False)
     require(type(gpu) is bool and (not gpu or scope.get("gpus")), "GPU not authorized")
     if gpu:
@@ -347,6 +356,9 @@ def prepare(root, s, data):
         run_id = f"r{s['project_id'][:12]}-{batch_id}-{len(jobs) + 1}"
         jobs.append(dict(card_id=c["id"], claim_id=c["claim_id"], version=cards.card_revision(c),
                          argv=argv, seed=seed, seconds=seconds, id=run_id))
+        if data.get("resume_from"):
+            require(len(data["jobs"]) == 1 and "{checkpoint}" in argv, "resume one training job at a time")
+            matrix.checkpoint(root, s, jobs[-1], data["resume_from"], snap, source, step_cap)
         if "paired" in raw:
             require(kind in FORMAL and "test" not in rule, "paired reports require a directional formal batch")
             jobs[-1]["paired"] = freeze_pair(root, scope, raw["paired"])
@@ -380,7 +392,8 @@ def prepare(root, s, data):
         spec["fallback_policy"] = policy["decision"]
     file_hash.finish()
     spec.update(dataset_hash=dataset_hash, data_identity=identity, units=units, checked_units=checked_units)
-    if kind in TRIAL and ids:
+    if ids:
+        spec["unit_count"] = len(ids)
         spec["selection"] = freeze_selection(root, batch_id, ids)
     check_inputs(root, s, spec)
     return spec
@@ -429,6 +442,7 @@ def command(root, batch, job):
     replacements = {"{metrics}": str(root / paths(job) / "metrics.json"),
                     "{data}": str(local(root, batch["data"]["path"])), "{seed}": str(job["seed"]),
                     "{split}": batch["split"], "{output}": str(root / paths(job))}
+    replacements["{checkpoint}"] = str(verify(root, job["inputs"][0])) if job.get("inputs") else "none"
     return [batch["interpreter"], *(replacements.get(arg, arg) for arg in job["argv"][1:])]
 
 
@@ -481,7 +495,7 @@ def validate_result(root, batch, job, result, file_hash=None):
     require(obj["n"] >= completion.get("min_samples", 1), "too few samples")
     if "max_steps" in completion:
         steps = obj.get("completed_steps")
-        require(type(steps) is int and 0 < steps <= completion["max_steps"], "invalid training steps")
+        require(type(steps) is int and job.get("resume_step", 0) < steps <= completion["max_steps"], "invalid training steps")
     for key in card["metrics"]:
         metric(obj, key)
     return dict(path=name, sha256=file_hash(local(root, name)))
@@ -595,7 +609,9 @@ def worker(root, bid, run_id):
                         "activate the approved Python environment before dispatch")
             timeout = min(timeout, int(b["deadline"] - time.time()))
         require(timeout > 0 and not local(root, paths(j)).exists(), "deadline or previous output")
-        j.update(status="started", started=now())
+        if b["gpu"] and b.get("queue_seconds"):
+            require(time.time() < b["queued_epoch"] + b["queue_seconds"], "queue time exhausted")
+        j.update(status="started", started=now(), wait_seconds=max(0, time.time()-b.get("queued_epoch", time.time())))
         args = Namespace(command=command(root, b, j), card=j["card"]["path"], run_root="runs", run_id=run_id,
                          runtime_root="runs/_runtime", timeout_seconds=timeout, code_dir=b["snapshot"]["path"],
                          config_dir=None, metric_file=[(paths(j) / "metrics.json").as_posix()], artifact=[],
@@ -652,7 +668,10 @@ def dispatch(root, bid, revision=None):
             require(fallback_covered(s, b), "shared fallback trial budget exhausted")
             for key in UNITS:
                 s["budget"]["reserved"][key] += b["cost"][key]
-            b.update(status="running", deadline=int(time.time()) + b["cost"]["wall_seconds"])
+            wait = s["scope"].get("queue_seconds", 0) if b["gpu"] else 0
+            require(type(wait) is int and wait >= 0, "invalid queue allowance")
+            b.update(status="running", queued_epoch=time.time(), queue_seconds=wait,
+                     deadline=int(time.time()) + wait + b["cost"]["wall_seconds"])
             if "deadline_epoch" in s["scope"]:
                 b["deadline"] = min(b["deadline"], s["scope"]["deadline_epoch"])
             s["stage"] = "running"

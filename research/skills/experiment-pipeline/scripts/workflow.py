@@ -21,6 +21,7 @@ import workflow_layout as layout
 import workflow_runs as runs
 import workflow_tasks as tasks
 import workflow_iteration as iteration
+import workflow_matrix as matrix
 import workflow_workspace as workspaces
 
 REPORT = layout.REPORT
@@ -190,6 +191,7 @@ def formal(root, s, spec):
 
 def conclude(root, s, choice, data, preview, decision, automatic):
     if choice == "write":
+        require(not s.get("matrix") or matrix.coverage(s)["complete"], "required experiments missing")
         if not s["writable"]:
             finish(s, "本轮缺少可写的正式结果。先复核缺失的证据和研究贡献。")
             return
@@ -311,6 +313,7 @@ def register_plan(root, s, data):
     if s["checks"].get("protocol") and s["checks"]["protocol"] != digest([s["protocol"], s["artifacts"]["contract"]]):
         s.update(checks={}, round=s["round"] + 1, gaps=[])
     plan = runs.projected(root, s)
+    matrix.register(root, s, plan, data)
     if s["selected_idea"]:
         ids = [c["id"] for c in plan["claims"]]
         log(s, "contract", "host", s["selected_idea"], " → " + ", ".join(ids),
@@ -433,6 +436,7 @@ def switch_idea(root, s, idea_id, reason, source="human"):
              round=s["round"] + 1,
              checks={}, artifacts={k: v for k, v in s["artifacts"].items() if k == "survey"}, gaps=[],
              writable={}, sufficient=False, imports=[], implementation=False, trial_allowed=False)
+    s.pop("matrix", None)
     if target_dir == previous_dir:
         s["backup_ideas"] = [candidate for candidate in s["backup_ideas"] if candidate != idea_id]
     else:
@@ -465,6 +469,23 @@ def advance_fallback(root, s, reason):
 
 def analyze(root, s, data):
     enough = evaluate(root, s, data)
+    if s.get("matrix"):
+        coverage = matrix.coverage(s)
+        if not coverage["complete"]:
+            s["sufficient"] = enough = False
+            if coverage["next_index"] is not None:
+                batch = matrix.next_batch(root, s)
+                if batch["kind"] == "full":
+                    try:
+                        spec = runs.prepare(root, s, batch)
+                    except (ValueError, KeyError) as exc:
+                        s["warnings"].append(f"matrix blocked: {exc}")
+                    else:
+                        formal(root, s, spec)
+                        return
+            if not s.get("mandate") or s["target"] == "analysis":
+                finish(s, "必做实验尚未完成。核对失败项和依赖。", "incomplete")
+                return
     if s["target"] == "analysis":
         finish(s, "已按要求交付分析报告。", "analysis")
         return
@@ -800,6 +821,8 @@ def status(s):
                remaining_work=[] if met else [goal], recovery_action=None if met else s.get("reason") or next_action,
                quality_status="passed" if delivery == "review_ready" else
                "draft_only" if delivery == "draft" else "unverified")
+    if s.get("matrix"):
+        out["coverage"] = matrix.coverage(s)
     if "mandate" in s:
         out.update(driver=s["driver"], mandate=s["mandate"], iterations=s.get("iterations", []))
     out["evidence_scope"] = evidence_scope(s)

@@ -37,3 +37,9 @@ python "$W" supervise --project "$P"
 新委托以 goal 原文锁定科学问题。先用 research-idea 建立 position 和 pool，同一问题最多依次尝试两个不同机制的候补。用 investigation 事件提交 decision 和检索材料。监督程序根据真实材料在三个独立临时上下文中发起只读 AI 质疑，核对事实锚点与回执后才能接收 eligible。无法独立审查时保留已有材料，禁止把自审写成同行评审。只有已获准的材料或检索途径可用，无法核验的文献不得用于填补证据。
 
 遇到先导否决或正式证据不足时，trial 或 analysis 事件可附 `improvement` 的 method、cause、prediction，重新登记协议并保留旧批次。每个候选最多三次，禁止改变主指标、对照、方向或阈值。无可行改进时按原顺序使用候补。启动参数 backups、improvements、revisions 可分别收紧 2、3、3 的上限。G4 人工门优先于自动改进。
+
+## 实验矩阵
+
+新监督课题取得实验预算后在 plan 事件传 `matrix`，即按依赖顺序排列的 batch 对象数组，省略 id 和 event。每张卡用一个数据集、一个对照和一份配置，在同一批列全种子。每个主论断至少有一个 required 正式对照。给卡添加 `requirement`，取 required、conditional 或 optional。conditional 的 `when_success` 必须是已声明的依赖卡。条件未触发及 optional 默认不派发。不同适用条件分批。推荐一个 trial 批次，再依次 full。把所有程序和配置逐文件列入授权 sources 或 commands。输入路径、卡、命令和种子会核对。程序在审计后自动派发后续必做批次，消融还受主结果门控。证据不足需要新的卡时重新登记协议，不能在原矩阵内临时增删。
+
+scope.queue_seconds 表示允许 GPU 作业从派发到领取的等待时间，绝对截止和每项 timeout_seconds 同时生效。scope.min_free_bytes 用作调度前磁盘余量检查。训练续跑仅适用于单任务批次。设置 max_steps 和对应命令参数，传入 `{checkpoint}`（首次为 none）和 `{output}`。脚本在输出目录保存 model.bin、rng.json 和最后写入的 checkpoint.json，其中 seed、step、data、source、model、rng 分别绑定种子、已完成步数、数据、代码快照、模型及随机状态的 SHA-256。恢复时校验版本、前进步数和文件，按完整新任务预留，不推断模型内部是否正确恢复。缺失回执须先对账。

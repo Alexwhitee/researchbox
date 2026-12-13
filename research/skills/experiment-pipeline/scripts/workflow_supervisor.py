@@ -121,6 +121,9 @@ def prompt(api, root, s):
             "decision (idea_run decide payload) and supporting search files, never write idea-state or reviews. "
             "After independent AI reviews return eligible with the report or fallback. On rejection or weak "
             "formal results optionally attach improvement with method, cause, prediction. "
+            "Plan event must include matrix, an ordered list of batch events (omit id and event). One card per "
+            "dataset, configuration and baseline, all seeds in its batch. Set card requirement to required, "
+            "conditional (when_success dependency) or optional. Use one combined trial then full batches. "
             f"Permitted events: {ALLOWED.get(s['stage'])}. Skill directory: {tasks.SKILLS}. "
             + json.dumps(context, ensure_ascii=False) + "\n"
             + (guide / "continuous-workflow.md").read_text(encoding="utf-8"))
@@ -167,8 +170,16 @@ def stage_inputs(root, s, work):
         inputs.update(f.relative_to(root).as_posix() for f in folder.rglob("*")
                       if f.is_file() and not any(p.startswith(".") for p in f.relative_to(root).parts)
                       and f.suffix.lower() in (".json", ".txt", ".md", ".tex", ".bib", ".py", ".yaml", ".csv"))
+    code = set(s["scope"].get("sources", []) + s["scope"].get("commands", []))
+    source = root
+    if s["stage"] in ("implement", "trial", "verify", "audit", "write", "review"):
+        import workflow_workspace
+        source, _ = workflow_workspace.source(root, s)
+        inputs.update(code)
     for name in inputs:
-        file = local(root, name)
+        if name in s["scope"].get("data", []) or any(x.startswith(".") for x in Path(name).parts):
+            continue
+        file = local(source if name in code else root, name)
         if not file.is_file():
             continue
         dest = local(work, name)
@@ -239,11 +250,28 @@ def step(api, root, s):
         state = api.apply(root, "reconcile", {"revision": revision})
         if state["stage"] != "running":
             return
+        if any(j.get("runtime") in ("interrupted", "unknown", "orphaned") for j in state["batch"]["jobs"]):
+            raise ValueError("unresolved job identity, reconcile receipts before continuing")
         if any(j["status"] == "started" for j in state["batch"]["jobs"]) and not s["batches"][-1]["gpu"]:
             return
         revision = state["revision"]
     if stage in ("dispatch", "running"):
         api.runs.dispatch(root, s["batches"][-1]["id"], revision)
+        return
+    if stage in ("verify", "audit") and s.get("matrix"):
+        b = s["batches"][-1]
+        j = b["jobs"][0]
+        if (b["status"] == "failed" and len(b["jobs"]) == 1 and "{checkpoint}" in j["argv"]
+                and (root / api.runs.paths(j) / "products/checkpoint.json").is_file()):
+            entry = next(x for x in s["matrix"]["batches"] if x["jobs"][0]["card_id"] == j["card_id"])
+            request = dict(entry, resume_from=j["id"], id=f"Resume{len(s['batches'])}")
+            with locked(root, revision) as current:
+                current["stage"] = "trial" if b["kind"] == "smoke" else b["kind"]
+                api.batch_event(root, current, request)
+            return
+    if stage in ("trial", "pilot", "full") and s.get("matrix") and not s.get("extra_probe"):
+        batch = api.matrix.next_batch(root, s)
+        api.apply(root, "record", dict(batch, event="batch", revision=revision))
         return
     if stage == "implement" and api.workspaces.required(s):
         item = s.get("workspaces", {}).get(api.workspaces.idea_key(s))
