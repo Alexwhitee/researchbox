@@ -35,14 +35,16 @@ NEXT = {"survey": "research-idea: position and pool", "choose": "choose directio
         "write": "paper-pipeline: draft and integrity-audit", "done": "deliver artifacts"}
 
 
-def finish(s, reason):
+def finish(s, reason, delivery=None):
     if s.get("grant"):
         b = s["batches"][-1]
         require(b["status"] == "approved", "reconcile unfinished work before delivery")
         runs.cancel_pending(s, b)
         b["status"] = "withdrawn"
         s["grant"] = None
-    s.update(stage="done", status="finished", pending_decision=None, reason=reason)
+    if delivery is None:
+        delivery = ("analysis" if "audit" in s["artifacts"] else "plan" if s.get("plan") else "report")
+    s.update(stage="done", status="finished", pending_decision=None, reason=reason, delivery_type=delivery)
     log(s, "delivery", "system", "report" if "draft" not in s["artifacts"] else "draft", reason)
 
 
@@ -254,7 +256,8 @@ def register_pool(root, s, data):
     ids = [i["id"] for i in state["pool"] if result["candidates"].get(i["id"], {}).get("action") != "retire"]
     s["idea_dir"] = data["idea_dir"]
     if not ids or s["target"] == "ideas":
-        finish(s, "没有合格方向。新增材料或改变约束后可重新探索。" if not ids else "已按要求交付候选对比。")
+        finish(s, "没有合格方向。新增材料或改变约束后可重新探索。" if not ids else "已按要求交付候选对比。",
+               "ideas" if ids else "report")
         return
     order = data["order"]
     require(len(order) == len(ids) and set(order) == set(ids), "rank every available direction")
@@ -300,7 +303,7 @@ def register_plan(root, s, data):
         log(s, "contract", "host", s["selected_idea"], " → " + ", ".join(ids),
             s["artifacts"]["contract"]["sha256"], data["contract"])
     if s["target"] == "plan":
-        finish(s, "已按要求交付实验方案。")
+        finish(s, "已按要求交付实验方案。", "plan")
         return
     preview = dict(ready=ready, inventory=inventory, plan=digest(plan), protocol=digest(s["protocol"]),
                    limits=s["budget"]["limits"], scope=s["scope"])
@@ -340,7 +343,7 @@ def review_trial(root, s, data):
         if workspaces.required(s) or s.get("fallback_policy"):
             pause_idea(s, "试跑异常。先核对退出码、运行日志和数据。")
             return
-        finish(s, "试跑失败。先核对退出码、运行日志和数据，定位原因后再考虑重试。")
+        finish(s, "试跑失败。先核对退出码、运行日志和数据，定位原因后再考虑重试。", "failed")
         return
     verify(root, b["data"])
     runs.check_batch_source(root, s, b)
@@ -358,7 +361,7 @@ def review_trial(root, s, data):
             s["checks"]["pilot_evaluator"] = b["comparison"]
         s["stage"] = "full"
         if s["target"] == "pilot":
-            finish(s, "已按要求完成先导验证，未启动正式实验。")
+            finish(s, "已按要求完成先导验证，未启动正式实验。", "pilot")
     elif (outcome == "inconclusive" and not workspaces.required(s)
           and data.get("probe") and not s.get("extra_probe")):
         s.update(stage="pilot", extra_probe=data["probe"])
@@ -367,7 +370,8 @@ def review_trial(root, s, data):
     elif workspaces.required(s):
         pause_idea(s, "先导未达到继续条件。" if outcome == "reject" else "先导证据不足。")
     else:
-        finish(s, "先导未达到继续条件，停止当前方案。" if outcome == "reject" else "先导证据不足，需要有区分力的新检查。")
+        finish(s, "先导未达到继续条件，停止当前方案。" if outcome == "reject" else "先导证据不足，需要有区分力的新检查。",
+               "negative" if outcome == "reject" else "inconclusive")
 
 
 def pause_idea(s, reason):
@@ -443,7 +447,7 @@ def advance_fallback(root, s, reason):
 def analyze(root, s, data):
     enough = evaluate(root, s, data)
     if s["target"] == "analysis":
-        finish(s, "已按要求交付分析报告。")
+        finish(s, "已按要求交付分析报告。", "analysis")
         return
     preview = dict(summary=s["summary"], writable=s["writable"], findings=s["findings"],
                    audit=s["artifacts"]["audit"], remaining=remaining(s))
@@ -671,6 +675,14 @@ def record(root, s, data):
         switch_idea(root, s, data["idea_id"], data["reason"])
         return
     if event == "change":
+        if "limits" in data:
+            updated = limits(data["limits"])
+            require(all(v <= s["budget"]["limits"][k] for k, v in updated.items()),
+                    "increasing limits requires operator authorization")
+            require(all(updated[k] >= v for k, v in s["budget"]["consumed"].items()), "already consumed")
+        if s.get("mandate"):
+            require("scope" not in data and data["kind"] not in ("direction", "mode"),
+                    "use the operator channel for scope changes")
         change(root, s, data)
         return
     if event == "repair":
@@ -681,11 +693,11 @@ def record(root, s, data):
         comparison.register(root, s, artifact_inputs(root, s, data, baseline="baseline"))
     elif event == "blocked":
         require(stage != "running", "reconcile runs first")
-        finish(s, data["reason"])
+        finish(s, data["reason"], "blocked")
     elif event == "survey" and stage == "survey" and s["target"] == "survey":
         data = artifact_inputs(root, s, data, report="survey")
         s["artifacts"]["survey"] = artifact(root, data["report"])
-        finish(s, "已按要求交付调查报告。")
+        finish(s, "已按要求交付调查报告。", "survey")
     elif event == "pool" and stage == "survey" and s["target"] != "survey":
         register_pool(root, s, artifact_inputs(root, s, data, idea_dir="idea_dir"))
     elif event == "fallback" and stage == "investigate":
@@ -714,7 +726,7 @@ def record(root, s, data):
         check_action(s, "implement")
         workspaces.source(root, s)
         if not s["trial_allowed"] or s["target"] == "implementation":
-            finish(s, "实验代码已交付，尚未启动试跑。")
+            finish(s, "实验代码已交付，尚未启动试跑。", "implementation")
         else:
             s["stage"] = "trial"
     elif event == "batch":
@@ -729,7 +741,7 @@ def record(root, s, data):
             fields.update(ms_ledger="ms_ledger", links="links")
         data = artifact_inputs(root, s, data, **fields)
         finish_draft(root, s, data)
-        finish(s, "已交付本地稿件和证据链接，未向外部发布。")
+        finish(s, "已交付本地稿件和证据链接，未向外部发布。", "draft")
     else:
         raise ValueError(f"event {event} not allowed at {stage}")
 
@@ -749,6 +761,15 @@ def status(s):
            "status", "scope", "pending_decision", "selected_idea", "backup_ideas", "artifacts", "checks",
            "reason", "summary", "warnings", "writable", "impact", "impact_locations", "previous_draft",
            "recommendation", "limitations", "idea_dir", "plan", "attempts") if k in s}
+    finished = s["status"] == "finished"
+    delivery = s.get("delivery_type", "draft" if "draft" in s["artifacts"] else "report") if finished else None
+    goal = "draft" if s["target"] == "auto" else s["target"]
+    met = delivery == goal and (delivery != "draft" or "draft" in s["artifacts"])
+    out.update(delivery_type=delivery, target_met=met, termination_reason=s.get("reason") if finished or
+               s["status"] in ("stopped", "recovery_required") else None,
+               remaining_work=[] if met else [goal], recovery_action=None if met else s.get("reason") or next_action,
+               quality_status="passed" if delivery == "review_ready" else
+               "draft_only" if delivery == "draft" else "unverified")
     out["evidence_scope"] = evidence_scope(s)
     if not out["evidence_scope"]["valid"]:
         out["writable"] = {}
@@ -805,6 +826,7 @@ def report(root, s):
         return "../../" + quote(path, safe="/")
 
     lines = ["# 科研进展与交接", "", s["goal"], "",
+             f"目标 {s['target']} · 交付 {out['delivery_type'] or '待完成'} · 达成 {'是' if out['target_met'] else '否'}", "",
              f"第 {s['round']} 轮 · {s['selected_idea'] or '未指定方向'} · [决定记录](../../PIPELINE.md)",
              "", "## 本轮结论", "", summary, "", "## 成果与证据", ""]
     for k, ref in s["artifacts"].items():
@@ -969,6 +991,17 @@ def apply(root, cmd, data=None, batch=None):
     with locked(root, None if cmd == "decide" else data.get("revision"), create=cmd == "init") as s:
         if cmd == "init":
             initialize(root, s, data)
+        elif cmd == "reconcile":
+            runs.reconcile(root, s)
+        elif cmd == "authorize":
+            require(s["status"] == "paused" and not s.get("grant") and not s["pending_decision"],
+                    "pause and reconcile before changing authority")
+            new = limits(data.get("limits", s["budget"]["limits"]))
+            require(all(new[k] >= v for k, v in s["budget"]["consumed"].items()), "already consumed")
+            if "scope" in data:
+                change(root, s, dict(kind="resources", scope=data["scope"], reason=data["reason"], invalidate_trial=True))
+            s["budget"]["limits"] = new
+            log(s, "authorize", "human", "limits", data["reason"])
         elif cmd in ("mode", "task", "upgrade"):
             tasks.operator(root, s, cmd, data, control)
         elif cmd == "record":
@@ -1006,7 +1039,7 @@ def apply(root, cmd, data=None, batch=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cmd", choices=["init", "status", "check", "record", "decide", "dispatch",
-                                        "pause", "stop", "resume", "report", "workspace", "mode", "task", "upgrade", "layout-init",
+                                        "pause", "stop", "resume", "report", "workspace", "mode", "task", "upgrade", "authorize", "reconcile", "layout-init",
                                         "layout-check", "_run"])
     parser.add_argument("--project", type=Path, required=True)
     parser.add_argument("--batch")
@@ -1017,7 +1050,7 @@ def main():
     try:
         if args.cmd == "_run":
             return 0 if runs.worker(args.project.resolve(), args.batch, args.run_id) else 1
-        data = json.load(sys.stdin) if args.cmd in ("init", "record", "decide", "check", "mode", "task") else {}
+        data = json.load(sys.stdin) if args.cmd in ("init", "record", "decide", "check", "mode", "task", "authorize") else {}
         if args.revision is not None:
             data["revision"] = args.revision
         if args.cancel:

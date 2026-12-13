@@ -491,7 +491,16 @@ def reconcile(root, s):
     if not s["batches"] or s["batches"][-1]["status"] != "running":
         return
     batch = s["batches"][-1]
+    deadline = s["scope"].get("deadline_epoch")
     for job in batch["jobs"]:
+        if (not batch["gpu"] and job["status"] == "pending" and deadline is not None
+                and deadline - time.time() < 1):
+            # The local worker claims under this same lock before creating output.
+            if local(root, paths(job)).exists() or local(root, f"runs/_runtime/{job['id']}").exists():
+                job["runtime"] = "unknown"
+            else:
+                job.update(status="cancelled", reason="deadline before launch")
+                settle(s, batch, job, 0)
         if job["status"] != "started":
             continue
         name = paths(job) / "run_manifest.json"
@@ -516,7 +525,11 @@ def reconcile(root, s):
             if not exit_file.is_file():
                 job["runtime"] = "unknown"
                 continue
-        result = receipt(root, batch, job)
+        try:
+            result = receipt(root, batch, job)
+        except (OSError, ValueError, KeyError, TypeError):
+            job.update(runtime="unknown", reason="invalid receipt: reconcile before resubmission")
+            continue
         job.pop("runtime", None)
         job["manifest"] = artifact(root, name.as_posix())
         duration = result["duration_seconds"]
@@ -590,6 +603,9 @@ def worker(root, bid, run_id):
         if j.get("paired"):
             args.metric_file.extend((paths(j) / (arm + ".csv")).as_posix() for arm in ("baseline", "candidate"))
             args.artifact = [entry["path"] for entry in pair_files(j["paired"])]
+        if s.get("mandate"):
+            from workflow_sandbox import isolate
+            isolate(root, b, j, args, paths(j))
     # Only the process holding the recorded claim reaches this call. The runtime manages the process tree.
     require(Path.cwd().resolve() == root, "run worker from project root")
     with redirect_stdout(io.StringIO()):
@@ -648,7 +664,7 @@ def dispatch(root, bid, revision=None):
             path = verify(root, b["queue"])
             manifest = read(path)
             require(manifest == gpu_manifest(root, s, b), "queue manifest changed")
-        elif any(j["status"] == "started" for j in b["jobs"]):
+        elif any(j["status"] == "started" or j.get("runtime") == "unknown" for j in b["jobs"]):
             return
     if b["gpu"]:
         import fcntl
@@ -681,7 +697,7 @@ def dispatch(root, bid, revision=None):
             with locked(root) as current:
                 reconcile(root, current)
                 job = next(x for x in current["batches"][-1]["jobs"] if x["id"] == j["id"])
-                if job["status"] != "failed":
+                if job["status"] not in ("failed", "cancelled"):
                     raise ValueError(result.stderr or "launch unresolved; check runtime before resuming")
                 cancel_pending(current, current["batches"][-1])
                 reconcile(root, current)

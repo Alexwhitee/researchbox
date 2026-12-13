@@ -149,6 +149,10 @@ def load(root):
 
 def save(root, s):
     s["revision"] += 1
+    if s.get("controls_version"):
+        record = dict(revision=s["revision"], stage=s["stage"], status=s["status"], time=now(),
+                      round=s["round"], state_digest=digest(s))
+        write(local(root, f".researchbox/history/{s['revision']:09d}.json"), record)
     write(local(root, STATE), dict(s, checksum=digest(s)))
     log = local(root, "PIPELINE.md")
     old = log.read_text(encoding="utf-8") if log.exists() else "# PIPELINE\n"

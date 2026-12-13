@@ -7,3 +7,5 @@
 - 修改前 `task` 传 `{"kind":"code","skill":"experiment-run"}`。也支持 protocol、result、draft、batch。按返回的 takeover 执行该技能，先对账已启动作业，停止派发其余项。只在明确恢复后 `resume`。补实验仍需通过受管批次审批，禁止直接运行训练脚本。
 - 原有状态可直接读取。`upgrade` 为旧状态创建升级前副本，再登记新版控制字段。
 - 仓库安装器 `--verify` 只读检查指定包的模块、技能、模板及运行入口，按包报告版本摘要。升级先在新目录试装。
+
+`reconcile` 仅对账，保留人工暂停。用 `status` 的 `delivery_type`、`target_met`、`termination_reason`、`remaining_work`、`quality_status` 和实际文件判定目标。普通 `change` 不可增加限额。操作者明确追加额度时，先暂停并结算活动批次，再调用 `authorize`，输入完整 limits、reason 及可选完整 scope。监督程序不得把模型建议转成操作者指令。

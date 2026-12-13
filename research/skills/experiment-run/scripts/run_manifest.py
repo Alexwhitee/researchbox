@@ -224,7 +224,10 @@ def do_run(args, frozen=None):
         args.frozen_root = Path(frozen["path"]).resolve()
         if tree_sha256(args.frozen_root) != frozen["sha256"]:
             raise RunError("source snapshot changed")
-        args.child_env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1")
+        if hasattr(args, "product_dir"):
+            args.product_dir.mkdir()
+        else:
+            args.child_env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1")
         args.child_env.pop("PYTHONPATH", None)
         if not card["workflow"]["gpu"]:
             args.child_env["CUDA_VISIBLE_DEVICES"] = ""
@@ -237,7 +240,12 @@ def do_run(args, frozen=None):
     timer = time.monotonic()
     try:
         if args.runtime_root:
-            output, exit_code, timed_out = run_managed(args, command, run_id)
+            output, exit_code, timed_out = run_managed(args, getattr(args, "runtime_command", command), run_id)
+            if hasattr(args, "product_dir"):
+                for name in args.metric_file:
+                    product = args.product_dir / Path(name).name
+                    if product.is_file() and not product.is_symlink():
+                        product.replace(name)
         else:
             done = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding="utf-8", errors="replace", timeout=args.timeout_seconds,
