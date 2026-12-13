@@ -20,6 +20,7 @@ import workflow_comparison as comparison
 import workflow_layout as layout
 import workflow_runs as runs
 import workflow_tasks as tasks
+import workflow_iteration as iteration
 import workflow_workspace as workspaces
 
 REPORT = layout.REPORT
@@ -97,6 +98,10 @@ def choose(root, s, choice, data, preview):
                            reason=f"prioritize {choice}", restart="explicit backup or new G1 selection"))
     s.update(selected_idea=choice, backup_ideas=ordered, stage="investigate")
     s.pop("fallback_policy", None)
+    if s.get("mandate"):
+        require(len(ordered) <= s["mandate"]["backups"], "too many backups")
+        if ordered and remaining(s)["wall_seconds"] > 0:
+            data = dict(data, fallback_budget={k: remaining(s)[k] for k in ("wall_seconds", "gpu_seconds")})
     if "fallback_budget" in data:
         cap = limits(data["fallback_budget"])
         require(not data["fallback_budget"].keys() - {"wall_seconds", "gpu_seconds"} and ordered
@@ -255,6 +260,10 @@ def register_pool(root, s, data):
     require(result["next"] != "position", "complete research positioning first")
     ids = [i["id"] for i in state["pool"] if result["candidates"].get(i["id"], {}).get("action") != "retire"]
     s["idea_dir"] = data["idea_dir"]
+    if s.get("mandate"):
+        iteration.pool(root, s)
+        require(not any(item.get("latest") for item in state["pool"]), "unexpected reviews in fresh pool")
+        s["pool_digest"] = pool_identity(state)
     if not ids or s["target"] == "ideas":
         finish(s, "没有合格方向。新增材料或改变约束后可重新探索。" if not ids else "已按要求交付候选对比。",
                "ideas" if ids else "report")
@@ -264,7 +273,7 @@ def register_pool(root, s, data):
     preview = dict(candidates=order, pool=pool_identity(state), recommendation=data["reason"])
     if s["human_gates"] == ["G1", "G3"] and not s["budget"]["limits"]["wall_seconds"]:
         preview["trial_seconds"] = 900
-    offer(root, s, "G1", preview, dict(choice=order[0], reason=data["reason"], backups=order[1:]))
+    offer(root, s, "G1", preview, dict(choice=order[0], reason=data["reason"], backups=order[1:1 + s.get("mandate", {}).get("backups", len(order))]))
 
 
 def register_plan(root, s, data):
@@ -294,6 +303,10 @@ def register_plan(root, s, data):
                 and type(item["allowed"]) is bool, "invalid inventory item")
         if item["required"] and (not item["allowed"] or item["state"] != "verified"):
             ready = False
+    if s.get("mandate"):
+        fixed = {k: data["protocol"].get(k) for k in ("metric", "unit", "direction", "scale", "min_delta",
+                                                       "stop_delta", "statistics", "formal", "baseline")}
+        require(s.setdefault("registered_test", fixed) == fixed, "cannot change the registered test")
     s.update(plan=data["plan"], protocol=protocol(data["protocol"]))
     if s["checks"].get("protocol") and s["checks"]["protocol"] != digest([s["protocol"], s["artifacts"]["contract"]]):
         s.update(checks={}, round=s["round"] + 1, gaps=[])
@@ -365,7 +378,10 @@ def review_trial(root, s, data):
     elif (outcome == "inconclusive" and not workspaces.required(s)
           and data.get("probe") and not s.get("extra_probe")):
         s.update(stage="pilot", extra_probe=data["probe"])
-    elif outcome == "reject" and s.get("fallback_policy"):
+    elif outcome == "reject" and iteration.select(sys.modules[__name__], root, s, data["reason"],
+                                                   data.get("improvement")):
+        return
+    elif outcome == "reject" and s.get("fallback_policy") and not s.get("mandate"):
         advance_fallback(root, s, data["reason"])
     elif workspaces.required(s):
         pause_idea(s, "先导未达到继续条件。" if outcome == "reject" else "先导证据不足。")
@@ -436,6 +452,9 @@ def advance_fallback(root, s, reason):
     next_idea = next((idea for idea in policy["order"] if idea not in visited), None)
     if (not next_idea or runs.fallback_remaining(s, policy["decision"])["wall_seconds"] <= 0
             or remaining(s)["wall_seconds"] <= 0):
+        if s.get("mandate"):
+            finish(s, "无可用候补或余额，保留反证和已完成研究。", "inconclusive")
+            return
         pause_idea(s, "已无获准候补或试跑余额，保留现有结果。")
         return
     try:
@@ -477,6 +496,9 @@ def analyze(root, s, data):
                                    gap_detail=gap, approve_batch=digest(spec))
                     if not enough:
                         choice, reason = "supplement", gap["changes_if"]
+    if not enough and choice == "report" and iteration.select(sys.modules[__name__], root, s,
+                                                               s["summary"], data.get("improvement")):
+        return
     s["recommendation"] = dict(choice=choice, reason=reason)
     offer(root, s, "G4", preview, dict(choice=choice, reason=reason))
 
@@ -715,7 +737,15 @@ def record(root, s, data):
             s["stage"] = "survey"
         else:
             finish(s, data["reason"])
+    elif event == "investigation" and stage == "investigate" and s.get("mandate"):
+        import idea_run
+        folder, state, item = iteration.current(root, s)
+        require(pool_identity(state) == s["pool_digest"], "changed pool")
+        require(data["decision"]["action"] in ("keep", "retire"), "finish novelty check")
+        idea_run.apply(folder, "decide", dict(data["decision"], candidate_id=item["id"]))
     elif event == "eligible" and stage == "investigate":
+        if s.get("mandate"):
+            iteration.verified(root, s)
         data = artifact_inputs(root, s, data, report="idea_report")
         s["artifacts"]["idea_report"] = artifact(root, data["report"])
         verify_idea(root, s)
@@ -771,7 +801,7 @@ def status(s):
                quality_status="passed" if delivery == "review_ready" else
                "draft_only" if delivery == "draft" else "unverified")
     if "mandate" in s:
-        out.update(driver=s["driver"], mandate=s["mandate"])
+        out.update(driver=s["driver"], mandate=s["mandate"], iterations=s.get("iterations", []))
     out["evidence_scope"] = evidence_scope(s)
     if not out["evidence_scope"]["valid"]:
         out["writable"] = {}

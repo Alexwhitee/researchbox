@@ -25,7 +25,7 @@ def idea_key(s, idea_id=None):
 
 def required(s):
     return idea_key(s) is not None and (
-        s["scope"].get("worktree") is True or "workspaces" in s or bool(s.get("fallback_policy"))
+        s["scope"].get("worktree") is True or "workspaces" in s or (s.get("fallback_policy") is not None and not s.get("mandate"))
     )
 
 

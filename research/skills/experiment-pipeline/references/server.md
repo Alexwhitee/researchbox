@@ -31,3 +31,9 @@ python "$W" supervise --project "$P"
 ## 可选 systemd
 
 按课题复制 `assets/researchbox.service` 到用户服务目录，更改路径、解释器和环境，确保与预览时一致。执行 `systemctl --user daemon-reload` 后再按需 `systemctl --user enable --now researchbox.service`。开机及注销接续要求用户服务管理器持续可用，由服务器管理员配置。查看 `journalctl --user -u researchbox.service`。停用前先用工作流 pause 和 reconcile 核实作业。安装技能不会注册服务。
+
+## 选题与调整
+
+新委托以 goal 原文锁定科学问题。先用 research-idea 建立 position 和 pool，同一问题最多依次尝试两个不同机制的候补。用 investigation 事件提交 decision 和检索材料。监督程序根据真实材料在三个独立临时上下文中发起只读 AI 质疑，核对事实锚点与回执后才能接收 eligible。无法独立审查时保留已有材料，禁止把自审写成同行评审。只有已获准的材料或检索途径可用，无法核验的文献不得用于填补证据。
+
+遇到先导否决或正式证据不足时，trial 或 analysis 事件可附 `improvement` 的 method、cause、prediction，重新登记协议并保留旧批次。每个候选最多三次，禁止改变主指标、对照、方向或阈值。无可行改进时按原顺序使用候补。启动参数 backups、improvements、revisions 可分别收紧 2、3、3 的上限。G4 人工门优先于自动改进。

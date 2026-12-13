@@ -12,6 +12,7 @@ import tempfile
 import time
 
 import workflow_layout as layout
+import workflow_iteration as iteration
 import workflow_tasks as tasks
 from workflow_state import (STATE, atomic, digest, load, local, locked, log, read, require,
                             safe_input, sha, write)
@@ -19,7 +20,7 @@ from workflow_state import (STATE, atomic, digest, load, local, locked, log, rea
 SCHEMA = dict(type="object", additionalProperties=False, required=["payload", "files"],
               properties=dict(payload=dict(type="string"), files=dict(type="array", items=dict(type="string"))))
 ALLOWED = {
-    "survey": ("survey", "pool"), "investigate": ("eligible", "fallback"),
+    "survey": ("survey", "pool"), "investigate": ("investigation", "eligible", "fallback"),
     "plan": ("plan",), "implement": ("implementation",),
     "trial": ("batch",), "pilot": ("batch",), "full": ("batch",), "supplement": ("batch",),
     "verify": ("trial", "repair"), "audit": ("analysis", "repair"), "write": ("draft",),
@@ -84,7 +85,7 @@ def enroll(root, s, data):
     require(type(s["scope"].get("min_free_bytes", 0)) is int and s["scope"].get("min_free_bytes", 0) >= 0,
             "invalid disk reserve")
     s["mandate"] = dict(model_calls=calls, billing="fixed", publication=data.get("publication", ""),
-                        resources=data.get("resources", ""), question=s["goal"])
+                        resources=data.get("resources", ""), question=s["goal"], **iteration.options(data))
     s["driver"] = dict(calls=0, failures=0, retry_after=0)
     log(s, "supervisor", "human", "enroll", s["goal"], digest(s["mandate"]))
 
@@ -115,6 +116,11 @@ def prompt(api, root, s):
             "Use installed sibling skills by reading their guides. Put the record event as a JSON-encoded "
             "object string in payload. List only newly made or changed relative paths in files, including "
             "all required records. Use event blocked and reason for a genuine blocker. "
+            "For pool use research-idea idea_run init, position, pool only. Each question must be the exact "
+            "commissioned question. Vary the mechanisms. For investigate return event investigation with "
+            "decision (idea_run decide payload) and supporting search files, never write idea-state or reviews. "
+            "After independent AI reviews return eligible with the report or fallback. On rejection or weak "
+            "formal results optionally attach improvement with method, cause, prediction. "
             f"Permitted events: {ALLOWED.get(s['stage'])}. Skill directory: {tasks.SKILLS}. "
             + json.dumps(context, ensure_ascii=False) + "\n"
             + (guide / "continuous-workflow.md").read_text(encoding="utf-8"))
@@ -187,6 +193,9 @@ def publish(root, work, s, names, paths):
             require(any(Path(paths[r]) in Path(name).parents for r in roles), "file outside stage")
         require(name not in s["scope"].get("data", []) and Path(name).parts[0] != "runs",
                 "protected input")
+        if s["stage"] == "investigate":
+            require(Path(name).name != "idea-state.json" and "reviews" not in Path(name).parts,
+                    "review records are controller-owned")
         source = local(work, name)
         require(source.is_file() and source.stat().st_nlink == 1 and source.stat().st_size <= 16 * 1024**2,
                 "invalid proposed artifact")
@@ -254,6 +263,17 @@ def step(api, root, s):
         state["driver"]["calls"] += 1
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp).resolve()
+        if stage == "investigate":
+            review = iteration.reviewer(root, state)
+            if review:
+                number, message = review
+                payload, names = invoke(work, message, read_only=True,
+                                        timeout=min(1800, max(1, deadline-time.time())) if deadline else 1800)
+                require(not names, "reviewers cannot write files")
+                with locked(root, state["revision"]) as current:
+                    iteration.review(root, current, number, payload)
+                    current["driver"].update(failures=0, retry_after=0)
+                return
         paths = stage_inputs(root, state, work)
         payload, names = invoke(work, prompt(api, root, state), timeout=min(1800, max(1, deadline-time.time()))
                                 if deadline else 1800)
